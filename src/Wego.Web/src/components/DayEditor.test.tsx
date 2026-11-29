@@ -109,6 +109,26 @@ describe('DayEditor', () => {
     expect(screen.queryByLabelText('Eintrag 2 entfernen')).not.toBeInTheDocument()
   })
 
+  it('drops the row still empty for a further site when the site takes the whole day', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <DayEditor
+        employee={{ id: 3, name: 'Koko', mainActivity: 'Fliesen', additionalActivities: [] }}
+        date="2026-11-06"
+        entries={[morning]}
+        sites={[site]}
+        onCreateSite={async () => site}
+        onClose={() => {}}
+        onSave={async () => {}}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: '+ Baustelle' }))
+    expect(screen.getByLabelText('Eintrag 2 entfernen')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Auf den ganzen Tag ausweiten' })[0])
+    expect(screen.queryByLabelText('Eintrag 2 entfernen')).not.toBeInTheDocument()
+  })
+
   it('says that the other half becomes "verfügbar" and saves it so', async () => {
     const user = userEvent.setup()
     const onSave = vi.fn<(entries: DayEntryInput[]) => Promise<void>>(async () => {})
