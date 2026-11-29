@@ -138,7 +138,7 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
     }
 
     [Fact]
-    public async Task An_office_planner_not_in_the_plan_gets_vacation_and_is_in_the_vacation_sums()
+    public async Task Planners_not_in_the_plan_get_vacation_and_are_in_the_vacation_sums()
     {
         var planer = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
         var created = await planer.PostAsJsonAsync("/api/employees", new
@@ -159,6 +159,10 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
         var row = sums.EnumerateArray().Single(r => r.GetProperty("employeeId").GetInt32() == id);
         Assert.Equal(3, row.GetProperty("used").GetInt32());
         Assert.Equal(25, row.GetProperty("remaining").GetInt32());
+        // Planer G as well, like every other employee.
+        var me = await planer.GetFromJsonAsync<JsonElement>("/api/auth/me");
+        Assert.Equal("PlanerG", me.GetProperty("role").GetString());
+        Assert.Contains(sums.EnumerateArray(), r => r.GetProperty("employeeId").GetInt32() == me.GetProperty("id").GetInt32());
     }
 
     [Fact]

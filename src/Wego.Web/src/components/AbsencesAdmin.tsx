@@ -39,8 +39,8 @@ export function AbsencesAdmin({ year }: { year: number }) {
   }, [year])
   useEffect(() => {
     load()
-    // The craftsmen in the plan and the office planners (Planer A), but no Planer G (not one on the plan either).
-    api.employees().then((list) => setEmployees(list.filter((e) => e.isActive && e.role !== 'PlanerG')), () => {})
+    // Every active employee: the craftsmen and the planners (Planer A and G), in the plan or not.
+    api.employees().then((list) => setEmployees(list.filter((e) => e.isActive)), () => {})
   }, [load])
 
   const change = (next: Partial<Draft>) => {
