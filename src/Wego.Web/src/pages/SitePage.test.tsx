@@ -102,6 +102,8 @@ describe('SitePage costing', () => {
 
   it('counts the working days of the whole site and, for Planer G, the labour costs', async () => {
     renderWithProviders(<SitePage year={2026} siteId={7} canSeeEmployees />)
+    // The days and costs have a tab of their own.
+    await userEvent.setup().click(await screen.findByRole('tab', { name: 'Arbeitstage & Kosten' }))
     const costing = await screen.findByRole('region', { name: 'Nachkalkulation' })
     // 12 hours at 40 €: the row of Bernd and the total.
     expect(await within(costing).findAllByText(/480,00/)).toHaveLength(2)
@@ -123,6 +125,7 @@ describe('SitePage costing', () => {
       return base(url, init)
     })
     renderWithProviders(<SitePage year={2026} siteId={7} canSeeEmployees />)
+    await user.click(await screen.findByRole('tab', { name: 'Arbeitstage & Kosten' }))
     const costing = await screen.findByRole('region', { name: 'Nachkalkulation' })
     const input = await within(costing).findByLabelText('Stundensatz Bernd')
 
@@ -141,6 +144,7 @@ describe('SitePage costing', () => {
 
   it('shows the working days to Planer A, but not the costing', async () => {
     renderWithProviders(<SitePage year={2026} siteId={7} />)
+    await userEvent.setup().click(await screen.findByRole('tab', { name: 'Arbeitstage & Kosten' }))
     expect(await screen.findByText('Arbeitstage gesamt')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Nachkalkulation' })).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/employees')).toBe(false)

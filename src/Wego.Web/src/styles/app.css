@@ -4715,3 +4715,210 @@ html.plan-full .shell-nav {
 .photo-viewer-dots i.on {
   background: #fff;
 }
+
+/* The page of a site: one action that counts in the head (Bearbeiten), the facts in one line, the way from the
+   enquiry on, and the rest in tabs. */
+.site-page-head .site-edit-button {
+  padding-inline: 18px;
+  font-weight: 700;
+}
+
+.site-page-head-status {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.site-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 36px;
+  margin-bottom: 12px;
+  padding: 12px 18px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(7, 42, 54, 0.06);
+}
+
+.site-facts .site-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  white-space: normal;
+}
+
+.site-facts .summary-fact-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.site-fact-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: 0.95rem;
+}
+
+.site-facts-description {
+  flex-basis: 100%;
+}
+
+/* The way of the site: dots on a line, done in petrol, where it stands in red; on a phone from top to bottom. */
+.site-flow {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin-bottom: 14px;
+  padding: 14px 18px 12px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(7, 42, 54, 0.06);
+}
+
+.site-flow-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 22px 10px 0 0;
+  font-size: 0.8rem;
+}
+
+.site-flow-step::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 0;
+  left: 14px;
+  height: 3px;
+  background: #dfe6e9;
+}
+
+.site-flow-step.done::before {
+  background: var(--wego-teal);
+}
+
+.site-flow-step:last-child::before {
+  display: none;
+}
+
+.site-flow-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 17px;
+  height: 17px;
+  border: 3px solid #c3ccd0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.site-flow-step.done .site-flow-dot {
+  border-color: var(--wego-teal);
+  background: var(--wego-teal);
+}
+
+.site-flow-step.planned .site-flow-dot {
+  border-color: var(--wego-teal);
+  border-style: dashed;
+}
+
+.site-flow-step.now .site-flow-dot,
+.site-flow-step.declined .site-flow-dot {
+  border-color: var(--wego-red);
+  box-shadow: 0 0 0 4px #fbe3e4;
+}
+
+.site-flow-step.declined .site-flow-dot {
+  background: var(--wego-red);
+}
+
+.site-flow-step b {
+  color: var(--wego-teal-dark);
+  font-size: 0.88rem;
+}
+
+.site-flow-step.now b,
+.site-flow-step.declined b {
+  color: var(--wego-red);
+}
+
+.site-flow-when {
+  font-weight: 600;
+}
+
+.site-flow-line {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+}
+
+.site-flow-link {
+  color: var(--wego-teal);
+  font-weight: 600;
+}
+
+.site-tabs .mantine-Tabs-tab {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.site-tabs .mantine-Tabs-tab[data-active] {
+  color: var(--wego-teal-dark);
+}
+
+.site-plan-sum b {
+  color: var(--mantine-color-text);
+}
+
+@media (max-width: 900px) {
+  .site-flow {
+    grid-auto-flow: row;
+    gap: 10px;
+  }
+
+  .site-flow-step {
+    padding: 0 0 0 28px;
+  }
+
+  .site-flow-step::before {
+    top: 17px;
+    bottom: -10px;
+    left: 7px;
+    width: 3px;
+    height: auto;
+  }
+}
+
+/* On a phone each step in one line (title, day, who), so the way stays short. */
+@media (max-width: 600px) {
+  .site-flow {
+    gap: 6px;
+    padding: 12px 14px;
+  }
+
+  .site-flow-step {
+    flex-flow: row wrap;
+    gap: 0 8px;
+    align-items: baseline;
+  }
+
+  .site-flow-step::before {
+    top: 15px;
+    bottom: -8px;
+  }
+
+  .site-tabs .mantine-Tabs-list {
+    flex-wrap: nowrap;
+  }
+
+  .site-tabs .mantine-Tabs-tab {
+    padding-inline: 10px;
+    font-size: 0.85rem;
+  }
+}
