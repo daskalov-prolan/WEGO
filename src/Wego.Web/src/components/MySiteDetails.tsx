@@ -23,6 +23,8 @@ interface Props {
   /** Who else is there that day, as shown on the tile. */
   colleagues: string[]
   onClose: () => void
+  /** A visit, for who visits: the customer called to move or call off the appointment. */
+  onChangeVisit?: () => void
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -40,7 +42,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * Everything a craftsman needs about a site, from a tap on it in "Mein Plan": where it is (with the way there),
  * whom to call, what is to do, who else is there and on which days he works there.
  */
-export function MySiteDetails({ entry, site, plan, employeeId, colleagues, onClose }: Props) {
+export function MySiteDetails({ entry, site, plan, employeeId, colleagues, onClose, onChangeVisit }: Props) {
   const small = useMediaQuery('(max-width: 600px)')
   const address = formatAddress(site)
   const planner = [...(plan.planners ?? []), ...plan.employees].find((p) => p.id === site.responsiblePlannerId)
@@ -74,6 +76,11 @@ export function MySiteDetails({ entry, site, plan, employeeId, colleagues, onClo
           <Button size="lg" fullWidth color={protocolState === 'finished' ? 'green' : undefined} variant={protocolState === 'finished' ? 'light' : 'filled'}
             onClick={() => setProtocolOpen(true)}>
             {protocolState === 'finished' ? '✓ Besichtigung abgeschlossen – ansehen' : protocolState === 'started' ? '📝 Besichtigung fortsetzen' : '📝 Besichtigung starten'}
+          </Button>
+        )}
+        {isVisit && onChangeVisit && protocolState !== 'finished' && (
+          <Button variant="default" fullWidth onClick={onChangeVisit}>
+            📞 Termin verschieben / absagen
           </Button>
         )}
         <div className="my-entry" style={entryStyle(entry)}>

@@ -247,8 +247,7 @@ function PlannedDays({ plan, expanded, onExpand, onVisitor, run, change }: {
                           {v.address && <Text size="xs" c="dimmed" component="span" display="block">{v.address}</Text>}
                         </button>
                         {changing === v.entryId && day.employeeId === plan.employeeId && (
-                          <AppointmentForm plan={plan} siteId={v.siteId} initialDate={day.date} initialTime={hm(v.from)}
-                            except={{ date: day.date, from: v.from }} run={run} onDone={() => setChanging(null)} />
+                          <VisitChange plan={plan} siteId={v.siteId} date={day.date} from={v.from} run={run} onDone={() => setChanging(null)} />
                         )}
                       </div>
                     )
@@ -296,10 +295,6 @@ function Customer({ enquiry, plan, run, actions, children }: {
   enquiry: VisitEnquiry; plan: VisitPlan; run: Run; actions?: React.ReactNode; children?: React.ReactNode
 }) {
   const [declining, setDeclining] = useState(false)
-  const [reason, setReason] = useState<string | null>(null)
-  const [note, setNote] = useState('')
-  // A planner (who may plan for others) declines at once; who visits reports it for a planner to confirm.
-  const confirms = plan.visitors.length > 0
   return (
     <div className="visit-customer" data-visit-site={enquiry.siteId}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -313,6 +308,11 @@ function Customer({ enquiry, plan, run, actions, children }: {
           {enquiry.requestedOn && <Text size="xs" c="red" fw={600}>{waiting(enquiry.requestedOn)}</Text>}
           {enquiry.description && <Text size="xs" fs="italic">{enquiry.description}</Text>}
           {enquiry.call && <Text size="xs" c="red">{callLine(enquiry.call)}</Text>}
+          {enquiry.cancelledOn && (
+            <Text size="xs" c="red" fw={600}>
+              Termin {formatDate(enquiry.cancelledOn)} vom Kunden abgesagt – will neu vereinbaren
+            </Text>
+          )}
           {enquiry.report && (
             <Text size="xs" c="red" fw={600}>
               Absage gemeldet: {enquiry.report.reason}{enquiry.report.note ? ` (${enquiry.report.note})` : ''} · wartet auf Bestätigung durch den Planer
@@ -347,28 +347,95 @@ function Customer({ enquiry, plan, run, actions, children }: {
           Kunde sagt ab
         </Button>
       )}
-      {declining && (
+      {declining && <DeclineForm plan={plan} siteId={enquiry.siteId} run={run} onDone={() => setDeclining(false)} />}
+    </div>
+  )
+}
+
+/**
+ * The customer says no, with the reason: declined at once by a planner, reported by who visits for a planner to
+ * confirm. An appointment still ahead is taken out of the calendar either way.
+ */
+function DeclineForm({ plan, siteId, run, onDone, withAppointment = false }: {
+  plan: VisitPlan; siteId: number; run: Run; onDone: () => void
+  /** Said from an appointment agreed: it goes at once. */
+  withAppointment?: boolean
+}) {
+  const [reason, setReason] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  // A planner (who may plan for others) declines at once; who visits reports it for a planner to confirm.
+  const confirms = plan.visitors.length > 0
+  return (
+    <Stack gap={6} mt={8} className="visit-form">
+      <Radio.Group label="Grund der Absage" value={reason} onChange={setReason} required>
+        <Stack gap={4} mt={4}>
+          {plan.declineReasons.map((r) => <Radio key={r} value={r} label={r} />)}
+        </Stack>
+      </Radio.Group>
+      <TextInput label="Bemerkung" description={reason === 'Sonstiges' ? 'Bei „Sonstiges“ bitte angeben' : undefined}
+        maxLength={500} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+      <Text size="xs" c="dimmed">
+        {confirms ? 'Die Anfrage wird abgelehnt, Termine, die noch kommen, werden aus dem Kalender genommen.'
+          : withAppointment ? 'Der Termin wird sofort aus dem Kalender genommen. Die Absage geht an den Planer; er bestätigt sie.'
+          : 'Die Absage geht an den Planer; er bestätigt sie.'}
+      </Text>
+      <Group gap="xs">
+        <Button size="compact-sm" color="red" disabled={!reason || (reason === 'Sonstiges' && !note.trim())}
+          onClick={async () => (await run(api.declineVisit(plan.employeeId, siteId, reason!, note.trim() || null))) && onDone()}>
+          {confirms ? 'Absage eintragen' : 'Absage melden'}
+        </Button>
+        <Button size="compact-sm" variant="default" onClick={onDone}>Abbrechen</Button>
+      </Group>
+    </Stack>
+  )
+}
+
+type ChangeKind = 'new' | 'open' | 'decline'
+
+/**
+ * The customer calls about an appointment agreed: a new day and time at once; or off for now, to be agreed again
+ * later (the customer back on top of the list, saying so); or no visit at all (the reason, see DeclineForm).
+ */
+function VisitChange({ plan, siteId, date, from, run, onDone }: {
+  plan: VisitPlan; siteId: number; date: string; from: string; run: Run; onDone: () => void
+}) {
+  const [kind, setKind] = useState<ChangeKind>('new')
+  const choices: { value: ChangeKind; label: string }[] = [
+    { value: 'new', label: 'Neuer Termin' },
+    { value: 'open', label: 'Verschieben – neuer Termin noch offen' },
+    { value: 'decline', label: 'Kunde sagt ab – keine Besichtigung' },
+  ]
+  return (
+    <div className="visit-change">
+      <Stack gap={6} mt={8}>
+        {choices.map((choice) => (
+          <Button key={choice.value} size="sm" justify="flex-start" fullWidth
+            color={choice.value === 'decline' ? 'red' : undefined}
+            variant={kind === choice.value ? 'filled' : choice.value === 'decline' ? 'outline' : 'light'}
+            onClick={() => setKind(choice.value)}>
+            {choice.label}
+          </Button>
+        ))}
+      </Stack>
+      {kind === 'new' && (
+        <AppointmentForm plan={plan} siteId={siteId} initialDate={date} initialTime={hm(from)}
+          except={{ date, from }} run={run} onDone={onDone} />
+      )}
+      {kind === 'open' && (
         <Stack gap={6} mt={8} className="visit-form">
-          <Radio.Group label="Grund der Absage" value={reason} onChange={setReason} required>
-            <Stack gap={4} mt={4}>
-              {plan.declineReasons.map((r) => <Radio key={r} value={r} label={r} />)}
-            </Stack>
-          </Radio.Group>
-          <TextInput label="Bemerkung" description={reason === 'Sonstiges' ? 'Bei „Sonstiges“ bitte angeben' : undefined}
-            maxLength={500} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-          <Text size="xs" c="dimmed">
-            {confirms ? 'Die Anfrage wird abgelehnt, Termine, die noch kommen, werden aus dem Kalender genommen.'
-              : 'Die Absage geht an den Planer; er bestätigt sie.'}
+          <Text size="sm">
+            Der Termin am {formatDate(date)} um {hm(from)} Uhr wird aus dem Kalender genommen. Der Kunde steht wieder oben in
+            der Liste „Besichtigungen planen“, mit dem Hinweis, dass er neu vereinbaren will.
           </Text>
           <Group gap="xs">
-            <Button size="compact-sm" color="red" disabled={!reason || (reason === 'Sonstiges' && !note.trim())}
-              onClick={async () => (await run(api.declineVisit(plan.employeeId, enquiry.siteId, reason!, note.trim() || null))) && setDeclining(false)}>
-              {confirms ? 'Absage eintragen' : 'Absage melden'}
+            <Button size="compact-sm" onClick={async () => (await run(api.postponeVisit(plan.employeeId, siteId))) && onDone()}>
+              Termin herausnehmen
             </Button>
-            <Button size="compact-sm" variant="default" onClick={() => setDeclining(false)}>Abbrechen</Button>
+            <Button size="compact-sm" variant="default" onClick={onDone}>Abbrechen</Button>
           </Group>
         </Stack>
       )}
+      {kind === 'decline' && <DeclineForm plan={plan} siteId={siteId} run={run} onDone={onDone} withAppointment />}
     </div>
   )
 }

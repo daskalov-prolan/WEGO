@@ -206,6 +206,8 @@ export const api = {
   declineVisit: (employeeId: number, siteId: number, reason: string, note: string | null) =>
     request<VisitPlan>('POST', '/api/visits/decline', { employeeId, siteId, reason, note }),
   notReached: (employeeId: number, siteId: number) => request<VisitPlan>('POST', '/api/visits/not-reached', { employeeId, siteId }),
+  /** The customer calls off the visit, a new one to be agreed later: back on top of the list. */
+  postponeVisit: (employeeId: number, siteId: number) => request<VisitPlan>('POST', '/api/visits/postpone', { employeeId, siteId }),
   absences: (year: number) => request<Absence[]>('GET', `/api/absences?year=${year}`),
   saveAbsence: (input: AbsenceInput) => request<{ days: number; removedSites: number }>('POST', '/api/absences', input),
   removeAbsence: (range: AbsenceRange) => request<{ days: number }>('POST', '/api/absences/remove', range),

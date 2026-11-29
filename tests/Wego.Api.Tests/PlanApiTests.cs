@@ -1016,6 +1016,62 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
     }
 
     [Fact]
+    public async Task A_visitor_moves_a_visit_to_be_agreed_later_or_takes_it_out_when_the_customer_says_no()
+    {
+        var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
+        var created = await g.PostAsJsonAsync("/api/employees", new
+        {
+            name = "Verschieber Stefan", sortOrder = 0, isActive = true, showInPlan = true, vacationDaysPerYear = 30,
+            userName = "verschieber", role = "Handwerker", password = "verschieber-pw", additionalActivities = new[] { "Besichtigung" },
+        });
+        var stefan = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var s = await LoginAsync("verschieber", "verschieber-pw");
+        var later = await CreateSiteAsync(g, "Ruft Später", "Hauptstraße 21");
+        var no = await CreateSiteAsync(g, "Sagt Ab", "Hauptstraße 22");
+        var date = DateOnly.FromDateTime(DateTime.Today).AddDays(10);
+        while (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) date = date.AddDays(1);
+        var day = date.ToString("yyyy-MM-dd");
+        await s.PostAsJsonAsync("/api/visits", new { employeeId = stefan, siteId = later, date = day, start = "10:00" });
+        await s.PostAsJsonAsync("/api/visits", new { employeeId = stefan, siteId = no, date = day, start = "14:00" });
+
+        // Moved, the new appointment still open: out of the calendar, back on top of the list, saying so.
+        var moved = await s.PostAsJsonAsync("/api/visits/postpone", new { employeeId = stefan, siteId = later });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        var plan = await moved.Content.ReadFromJsonAsync<JsonElement>();
+        var top = plan.GetProperty("enquiries").EnumerateArray().First();
+        Assert.Equal((later, day), (top.GetProperty("siteId").GetInt32(), top.GetProperty("cancelledOn").GetString()));
+        var visits = plan.GetProperty("days").EnumerateArray().Single(d => d.GetProperty("date").GetString() == day).GetProperty("visits");
+        Assert.Equal([no], visits.EnumerateArray().Select(v => v.GetProperty("siteId").GetInt32()));
+        // Nothing left to move.
+        Assert.Equal(HttpStatusCode.BadRequest, (await s.PostAsJsonAsync("/api/visits/postpone", new { employeeId = stefan, siteId = later })).StatusCode);
+
+        // A new appointment: no longer in the list; moved again, the new day is said.
+        var nextDay = date.AddDays(date.DayOfWeek == DayOfWeek.Friday ? 3 : 1).ToString("yyyy-MM-dd");
+        var again = await (await s.PostAsJsonAsync("/api/visits", new { employeeId = stefan, siteId = later, date = nextDay, start = "11:00" }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.DoesNotContain(again.GetProperty("enquiries").EnumerateArray(), e => e.GetProperty("siteId").GetInt32() == later);
+        var movedAgain = await (await s.PostAsJsonAsync("/api/visits/postpone", new { employeeId = stefan, siteId = later }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(nextDay, movedAgain.GetProperty("enquiries").EnumerateArray()
+            .Single(e => e.GetProperty("siteId").GetInt32() == later).GetProperty("cancelledOn").GetString());
+
+        // The customer says no: reported for the planner, the appointment out of the calendar at once.
+        var said = await s.PostAsJsonAsync("/api/visits/decline", new { employeeId = stefan, siteId = no, reason = "Kein Interesse mehr" });
+        Assert.Equal(HttpStatusCode.OK, said.StatusCode);
+        var afterNo = await said.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.DoesNotContain(afterNo.GetProperty("days").EnumerateArray().SelectMany(d => d.GetProperty("visits").EnumerateArray()),
+            v => v.GetProperty("siteId").GetInt32() == no);
+        var waiting = afterNo.GetProperty("enquiries").EnumerateArray().Single(e => e.GetProperty("siteId").GetInt32() == no);
+        Assert.Equal("Kein Interesse mehr", waiting.GetProperty("report").GetProperty("reason").GetString());
+        Assert.Contains((await g.GetFromJsonAsync<JsonElement>("/api/offers")).GetProperty("reports").EnumerateArray(),
+            r => r.GetProperty("siteId").GetInt32() == no);
+
+        // Only his own visits: another visitor's he cannot move.
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await s.PostAsJsonAsync("/api/visits/postpone", new { employeeId = stefan + 1000, siteId = later })).StatusCode);
+    }
+
+    [Fact]
     public async Task A_customer_says_no_at_any_step_with_the_reasons_of_that_step_and_a_visitor_only_reports_it()
     {
         var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);

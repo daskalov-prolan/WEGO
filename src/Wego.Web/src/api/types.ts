@@ -272,6 +272,8 @@ export interface VisitEnquiry {
   call: CallAttempt | null
   /** A no reported, waiting for a planner to confirm it. */
   report?: DeclineReport | null
+  /** The day of a visit the customer called off, to agree a new one later. */
+  cancelledOn?: string | null
 }
 
 /** Something else in the plan of the visitor; without times the whole day. */

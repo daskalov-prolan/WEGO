@@ -47,7 +47,8 @@ public static class VisitEndpoints
     /// <summary>An enquiry without a visit yet; <paramref name="Region"/> that of its planner.</summary>
     public record EnquiryDto(int SiteId, string Name, string? Address, string? Phone, IReadOnlyList<string> Scope,
         string? Description, DateOnly? RequestedOn, string? Planner, string? Region, double? Latitude, double? Longitude,
-        OfferEndpoints.CallDto? Call, OfferEndpoints.DeclineReportDto? Report = null, string? Phone2 = null);
+        OfferEndpoints.CallDto? Call, OfferEndpoints.DeclineReportDto? Report = null, string? Phone2 = null,
+        DateOnly? CancelledOn = null);
 
     /// <summary>Something else in the plan of the visitor (without times the whole day): to warn of an overlap.</summary>
     public record BusyDto(DateOnly Date, string Name, TimeOnly? From, TimeOnly? To);
@@ -121,6 +122,12 @@ public static class VisitEndpoints
             await using var transaction = await db.Database.BeginTransactionAsync();
             var step = new OfferEndpoints.StepInput(Activity, [input.EmployeeId], input.Date, input.Start, input.Start.Add(OnSite));
             if (await OfferEndpoints.SaveStepAsync(db, user, input.SiteId, step) is { } error) return ApiErrors.BadRequest(error);
+            // A new appointment after one called off: no longer waiting for one.
+            if (await db.Sites.FindAsync(input.SiteId) is { VisitCancelledOn: not null } again)
+            {
+                again.VisitCancelledOn = null;
+                await db.SaveChangesAsync();
+            }
             await transaction.CommitAsync();
             return Results.Ok(await LoadAsync(db, geocoder, input.EmployeeId, user.CanPlan() ? visitors : []));
         });
@@ -137,6 +144,33 @@ public static class VisitEndpoints
                 ? await OfferEndpoints.DeclineAsync(db, user, site, input.Reason, input.Note)
                 : await OfferEndpoints.ReportDeclineAsync(db, user, site, input.Reason, input.Note);
             if (error is not null) return ApiErrors.BadRequest(error);
+            // An appointment still ahead is taken out at once (also when a planner has still to confirm the no):
+            // the time is free again.
+            var ahead = await AheadAsync(db, input.SiteId, null);
+            if (ahead.Count > 0)
+            {
+                db.PlanEntries.RemoveRange(ahead);
+                ChangeLog.Add(db, user, ChangeArea.Plan, "Besichtigung abgesagt", input.EmployeeId, ahead.Select(e => new { e.Date, e.StartTime }), null, ahead[0].Date);
+                await db.SaveChangesAsync();
+            }
+            return Results.Ok(await LoadAsync(db, geocoder, input.EmployeeId, user.CanPlan() ? visitors : []));
+        });
+
+        // The customer calls off the visit and will agree a new one later: the appointment is taken out, the
+        // enquiry is back on top of the list, saying so.
+        group.MapPost("/postpone", async (CallInput input, ClaimsPrincipal user, WegoDbContext db, IGeocoder geocoder) =>
+        {
+            var visitors = await VisitorsAsync(db);
+            if (Denied(user, input.EmployeeId, visitors) is { } denied) return denied;
+            var site = await db.Sites.FindAsync(input.SiteId);
+            if (site is null || !OfferEndpoints.IsOffer(site)) return ApiErrors.BadRequest("Die Anfrage gibt es nicht (mehr).");
+            var ahead = await AheadAsync(db, input.SiteId, input.EmployeeId);
+            if (ahead.Count == 0) return ApiErrors.BadRequest("Für den Kunden ist kein Besichtigungstermin mehr geplant.");
+            db.PlanEntries.RemoveRange(ahead);
+            site.VisitCancelledOn = ahead[0].Date;
+            ChangeLog.Add(db, user, ChangeArea.Plan, "Besichtigung verschoben (neuer Termin offen)", input.EmployeeId,
+                ahead.Select(e => new { e.Date, e.StartTime }), null, ahead[0].Date);
+            await db.SaveChangesAsync();
             return Results.Ok(await LoadAsync(db, geocoder, input.EmployeeId, user.CanPlan() ? visitors : []));
         });
 
@@ -154,6 +188,21 @@ public static class VisitEndpoints
     }
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    /// <summary>
+    /// The visits of an enquiry still ahead (later today or on a later day), of one visitor or of all: those a call
+    /// of the customer takes out. One done already stays.
+    /// </summary>
+    private static async Task<List<PlanEntry>> AheadAsync(WegoDbContext db, int siteId, int? employeeId)
+    {
+        var today = Today;
+        var now = TimeOnly.FromDateTime(DateTime.Now);
+        return (await db.PlanEntries
+            .Where(e => e.SiteId == siteId && e.Activity == Activity && e.Date >= today && (employeeId == null || e.EmployeeId == employeeId))
+            .ToListAsync())
+            .Where(e => e.Date > today || e.StartTime is not { } start || start > now)
+            .OrderBy(e => e.Date).ThenBy(e => e.StartTime).ToList();
+    }
 
     /// <summary>Whoever does visits: the craftsmen given the activity first, then the planners.</summary>
     private static async Task<List<VisitorDto>> VisitorsAsync(WegoDbContext db) =>
@@ -251,10 +300,11 @@ public static class VisitEndpoints
         busy = busy.OrderBy(b => b.Date).ThenBy(b => b.From).ToList();
 
         var calls = (await OfferEndpoints.CallsAsync(db, open.Select(s => s.Id).ToList())).ToDictionary(c => c.SiteId);
-        var enquiries = open.OrderBy(s => s.RequestedOn ?? DateOnly.MaxValue).ThenBy(s => s.Id)
+        // A visit called off to be agreed again first, then the longest waiting.
+        var enquiries = open.OrderBy(s => s.VisitCancelledOn is null).ThenBy(s => s.RequestedOn ?? DateOnly.MaxValue).ThenBy(s => s.Id)
             .Select(s => new EnquiryDto(s.Id, Customer(s), Address(s), s.ClientPhone, s.Scope, s.Description, s.RequestedOn,
                 s.ResponsiblePlanner?.Name, s.ResponsiblePlanner?.Region, s.Latitude, s.Longitude, calls.GetValueOrDefault(s.Id),
-                OfferEndpoints.ReportOf(s), s.ClientPhone2))
+                OfferEndpoints.ReportOf(s), s.ClientPhone2, s.VisitCancelledOn))
             .ToList();
         return new VisitPlanDto(employeeId, Branches, visitors, Regions, days, enquiries, busy, open.Count(LocationEndpoints.NeedsLookUp),
             OfferEndpoints.ReasonsAt(Activity));

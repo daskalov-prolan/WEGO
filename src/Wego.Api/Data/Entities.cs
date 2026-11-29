@@ -290,6 +290,12 @@ public class Site
     public DateTime? ReportedDeclineAt { get; set; }
 
     /// <summary>
+    /// The day of a visit the customer called off to agree a new one later: the enquiry is back on top of the list
+    /// of the visits, saying so, until a new visit is planned.
+    /// </summary>
+    public DateOnly? VisitCancelledOn { get; set; }
+
+    /// <summary>
     /// A service call the craftsman is to confirm first (asked when it is entered): Offen until he answers in
     /// "Mein Plan", Abgelehnt when he said no; null when confirmed or never asked.
     /// </summary>
