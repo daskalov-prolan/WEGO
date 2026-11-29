@@ -5,7 +5,7 @@ import type { Site, SiteStatus, StatusChange } from '../api/types'
 import { nextStatuses, SITE_STATUSES } from '../lib/activities'
 import { finishSite } from '../lib/siteDone'
 
-const ACTION: Record<SiteStatus, string> = {
+export const ACTION: Record<SiteStatus, string> = {
   Angebot: 'Zur Angebotsphase',
   Bauphase: 'Bauphase beginnen',
   Abgeschlossen: 'Erledigt',
@@ -147,7 +147,7 @@ export function SiteStatusPanel({ site, canEdit, withSummary = false, onChanged 
   )
 }
 
-function StatusHistory({ history }: { history: StatusChange[] }) {
+export function StatusHistory({ history }: { history: StatusChange[] }) {
   return (
     <>
       {history.length > 0 && (
