@@ -345,6 +345,27 @@ public class SiteHourlyRate
 /// A document kept with a site, e.g. the protocol of the visit made on the tablet and the confirmation the customer
 /// signed there: a PDF, made in the browser of the tablet and sent once it was online.
 /// </summary>
+/// <summary>
+/// A photo of a service call (Serviceeinsatz): added by a planner or by a craftsman with the call in his plan,
+/// seen by both in the window of the call. Made smaller in the browser before it is sent (a JPEG of a few 100 KB).
+/// </summary>
+public class SitePhoto
+{
+    public int Id { get; set; }
+    public int SiteId { get; set; }
+    public Site Site { get; set; } = null!;
+    public required byte[] Content { get; set; }
+    public required string ContentType { get; set; }
+    /// <summary>A few words under the photo, e.g. "Eckventil links"; may be empty.</summary>
+    public string Caption { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    /// <summary>Who added it: a craftsman deletes only his own photos, the planners any.</summary>
+    public int? CreatedById { get; set; }
+    public string? CreatedBy { get; set; }
+    /// <summary>Given by the browser: sent a second time (the answer lost), the photo is not kept twice.</summary>
+    public required string ClientKey { get; set; }
+}
+
 public class SiteDocument
 {
     public int Id { get; set; }

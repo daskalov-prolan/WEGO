@@ -2,6 +2,7 @@ import type {
   DoneReport,
   OfferRate,
   SiteDocument,
+  SitePhoto,
   MyCalendar,
   Meeting,
   MeetingInput,
@@ -154,6 +155,12 @@ export const api = {
   saveOfferRates: (rates: OfferRate[]) => request<OfferRate[]>('PUT', '/api/offer-rates', rates),
   uploadDocument: (siteId: number, input: { kind: string; fileName: string; contentBase64: string; clientKey: string; data?: string }) =>
     request<SiteDocument>('POST', `/api/sites/${siteId}/documents`, input),
+  /** The photos of a service call: the planners and the craftsmen with the call in their plan. */
+  sitePhotos: (siteId: number) => request<SitePhoto[]>('GET', `/api/sites/${siteId}/photos`),
+  uploadPhoto: (siteId: number, input: { contentBase64: string; contentType: string; clientKey: string; caption?: string }) =>
+    request<SitePhoto>('POST', `/api/sites/${siteId}/photos`, input),
+  photoCaption: (photoId: number, caption: string) => request<SitePhoto>('PUT', `/api/sites/photos/${photoId}`, { caption }),
+  deletePhoto: (photoId: number) => request<void>('DELETE', `/api/sites/photos/${photoId}`),
   /** Sites set to done by a Planer A, not seen by a Planer G yet (Planer G only). */
   doneReports: () => request<DoneReport[]>('GET', '/api/sites/done-reports'),
   doneReportSeen: (siteId: number) => request<void>('POST', `/api/sites/${siteId}/done-report/seen`),
