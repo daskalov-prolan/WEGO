@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { api, UNAUTHORIZED_EVENT } from './api/client'
 import { setActivities } from './lib/activities'
 import { canPlanRole } from './lib/roles'
@@ -10,15 +10,16 @@ import { PlanPage } from './pages/PlanPage'
 import { CURRENT_YEAR } from './lib/dates'
 import { useIsPhone } from './lib/useIsPhone'
 import { goHome } from './lib/home'
+import { lazyPage, preloadParts } from './lib/lazyPage'
 
 // The plans open at once; the other pages are loaded when they are opened, so a phone starts with less.
-const AdminPage = lazy(() => import('./pages/AdminPage').then((module) => ({ default: module.AdminPage })))
-const EmployeesPage = lazy(() => import('./pages/EmployeesPage').then((module) => ({ default: module.EmployeesPage })))
-const EmployeeReportPage = lazy(() => import('./pages/EmployeeReportPage').then((module) => ({ default: module.EmployeeReportPage })))
-const MyAreaPage = lazy(() => import('./pages/MyAreaPage').then((module) => ({ default: module.MyAreaPage })))
-const SitePage = lazy(() => import('./pages/SitePage').then((module) => ({ default: module.SitePage })))
-const SitesPage = lazy(() => import('./pages/SitesPage').then((module) => ({ default: module.SitesPage })))
-const OfferPhasePage = lazy(() => import('./pages/OfferPhasePage').then((module) => ({ default: module.OfferPhasePage })))
+const AdminPage = lazyPage(() => import('./pages/AdminPage').then((module) => module.AdminPage))
+const EmployeesPage = lazyPage(() => import('./pages/EmployeesPage').then((module) => module.EmployeesPage))
+const EmployeeReportPage = lazyPage(() => import('./pages/EmployeeReportPage').then((module) => module.EmployeeReportPage))
+const MyAreaPage = lazyPage(() => import('./pages/MyAreaPage').then((module) => module.MyAreaPage))
+const SitePage = lazyPage(() => import('./pages/SitePage').then((module) => module.SitePage))
+const SitesPage = lazyPage(() => import('./pages/SitesPage').then((module) => module.SitesPage))
+const OfferPhasePage = lazyPage(() => import('./pages/OfferPhasePage').then((module) => module.OfferPhasePage))
 
 function useHashRoute(): string[] {
   const [hash, setHash] = useState(window.location.hash)
@@ -55,6 +56,11 @@ export default function App() {
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
   }, [])
+
+  // Signed in: every page fetched in advance, so that it opens without internet as well (the tablet at a customer).
+  useEffect(() => {
+    if (signedIn) preloadParts()
+  }, [signedIn])
 
   const reloadActivities = useCallback(
     () =>
