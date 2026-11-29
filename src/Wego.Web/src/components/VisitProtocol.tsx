@@ -8,7 +8,10 @@ import { enqueue, loadDraft, saveDraft, toBase64 } from '../lib/tabletStore'
 import {
   CALCULATION,
   calcHours,
+  calcShown,
+  calcWork,
   CHECKLIST,
+  defaultCalc,
   CONFIRMATION,
   documentFileName,
   formatNumber,
@@ -61,8 +64,8 @@ function freshProtocol(site: Site, entry: Entry, visitor: string): Protocol {
     time: entry.startTime?.slice(0, 5) ?? '',
     visitor,
     answers: {},
-    calc: {},
-    sheets: [newSheet('Ist-Zustand'), newSheet('Soll-Zustand')],
+    calc: defaultCalc(),
+    sheets: [newSheet('Ist-Situation'), newSheet('Soll-Situation'), newSheet('Sonstige')],
     signature: null,
     signer: '',
     finishedAt: null,
@@ -147,6 +150,19 @@ export function VisitProtocol({ site, entry, visitor, onClose }: Props) {
                 {q.options!.map((option) => (
                   <Chip key={option} value={option} size="md" variant="filled" disabled={done}
                     onClick={() => { if (option === value) answer(q.id, '') }}>
+                    {option}
+                  </Chip>
+                ))}
+              </Group>
+            </Chip.Group>
+          )}
+          {q.kind === 'multi' && (
+            // Several at once (e.g. both kinds of radiator), kept as "a, b" in the order of the options.
+            <Chip.Group multiple value={value ? value.split(', ') : []}
+              onChange={(next) => answer(q.id, q.options!.filter((option) => next.includes(option)).join(', '))}>
+              <Group gap={6}>
+                {q.options!.map((option) => (
+                  <Chip key={option} value={option} size="md" variant="filled" disabled={done}>
                     {option}
                   </Chip>
                 ))}
@@ -266,7 +282,10 @@ export function VisitProtocol({ site, entry, visitor, onClose }: Props) {
                   <Text fw={700} size="sm" className="protocol-sum">{formatNumber(calcHours(protocol.calc, group))} Std.</Text>
                 </Group>
                 {group.items.map((item) => {
+                  if (!calcShown(item, protocol.calc)) return null
                   const value = protocol.calc[item.id] ?? {}
+                  // Answered "nein" (e.g. no seat to build): no hours, no material.
+                  const work = calcWork(item, protocol.calc)
                   return (
                     <div key={item.id} className="protocol-question">
                       <Text size="sm" className="protocol-label">{item.label}</Text>
@@ -287,11 +306,11 @@ export function VisitProtocol({ site, entry, visitor, onClose }: Props) {
                           <TextInput aria-label={`${item.label} qm`} rightSection="qm" w={110} inputMode="decimal" value={value.qm ?? ''}
                             disabled={done} onChange={(e) => calc(item.id, { qm: e.currentTarget.value })} />
                         )}
-                        {item.hours && (
+                        {item.hours && work && (
                           <TextInput aria-label={`${item.label} Stunden`} rightSection="Std." rightSectionWidth={42} w={110} inputMode="decimal"
                             value={value.hours ?? ''} disabled={done} onChange={(e) => calc(item.id, { hours: e.currentTarget.value })} />
                         )}
-                        {item.material && (
+                        {item.material && work && (
                           <TextInput aria-label={`${item.label} Material`} placeholder="Material" w={150} value={value.material ?? ''}
                             disabled={done} onChange={(e) => calc(item.id, { material: e.currentTarget.value })} />
                         )}

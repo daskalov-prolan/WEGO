@@ -4,6 +4,8 @@ import { euros, type priceCalculation, type ProtocolData } from './offerCalc'
 import {
   CALCULATION,
   calcHours,
+  calcShown,
+  calcWork,
   CHECKLIST,
   CONFIRMATION,
   formatNumber,
@@ -169,10 +171,13 @@ export async function buildProtocolPdf(protocol: Protocol): Promise<Blob> {
   pdf.text('Kalkulation Umbauarbeiten', LEFT, 35)
   y = 41
   for (const group of CALCULATION) {
-    const body = group.items.map((item) => {
+    // Lines asked only after another answer are left out without it; "nein" has no hours or material.
+    const body = group.items.filter((item) => calcShown(item, protocol.calc)).map((item) => {
       const value = protocol.calc[item.id] ?? {}
-      const detail = [value.choice, item.qm && value.qm ? `${value.qm} qm` : ''].filter(Boolean).join(' · ')
-      return [item.label, item.hours ? (value.hours ? `${value.hours} Std.` : '–') : detail || '–', item.material ? value.material || '–' : '']
+      const work = calcWork(item, protocol.calc)
+      const detail = [value.choice, item.qm && value.qm ? `${value.qm} qm` : '', item.hours && work && value.hours ? `${value.hours} Std.` : '']
+        .filter(Boolean).join(' · ')
+      return [item.label, detail || '–', item.material ? (work ? value.material || '–' : '') : '']
     })
     table(group.title, ['Position', 'Aufwand / Angabe', 'Material'], body, ['Summe', `${formatNumber(calcHours(protocol.calc, group))} Std.`, ''])
   }

@@ -35,9 +35,22 @@ describe('VisitProtocol', () => {
     await user.type(screen.getByRole('textbox', { name: 'Entfernung Aufstellort Bauschuttcontainer zum Haus' }), '15')
 
     await user.click(screen.getByRole('tab', { name: '2 Kalkulation' }))
+    // Shower tray, bath and cistern start with 3 hours each, to be changed.
+    expect(screen.getByRole('textbox', { name: 'Montage + Anschluss Duschwanne Stunden' })).toHaveValue('3')
+    expect(screen.getByText('9 Std. · ca. 1,1 Arbeitstage')).toBeInTheDocument()
     await user.type(screen.getByRole('textbox', { name: 'Demontage alte Sanitärobjekte Stunden' }), '3')
     await user.type(screen.getByRole('textbox', { name: 'Wandfliesen abschlagen Stunden' }), '2,5')
-    expect(screen.getByText('5,5 Std. · ca. 0,7 Arbeitstage')).toBeInTheDocument()
+    expect(screen.getByText('14,5 Std. · ca. 1,8 Arbeitstage')).toBeInTheDocument()
+
+    // The RiGips is asked how it goes up only after "mit Rigips"; a seat not built has no hours.
+    expect(screen.queryByText('Rigips: Platten kleben oder Ständerwerk aufstellen')).not.toBeInTheDocument()
+    const walls = screen.getByText('Wände ausgleichen').closest('.protocol-question') as HTMLElement
+    await user.click(walls.querySelector('input[value="mit Rigips"]')!)
+    expect(await screen.findByText('Rigips: Platten kleben oder Ständerwerk aufstellen')).toBeInTheDocument()
+    const seat = screen.getByText('Sitz bauen').closest('.protocol-question') as HTMLElement
+    expect(screen.getByRole('textbox', { name: 'Sitz bauen Stunden' })).toBeInTheDocument()
+    await user.click(seat.querySelector('input[value="nein"]')!)
+    expect(screen.queryByRole('textbox', { name: 'Sitz bauen Stunden' })).not.toBeInTheDocument()
 
     await waitFor(async () => {
       const draft = await loadDraft('42|2026-11-26')

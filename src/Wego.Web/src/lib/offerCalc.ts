@@ -1,5 +1,5 @@
 import type { OfferRate } from '../api/types'
-import { CALCULATION, toNumber, type CalcValue, type Protocol } from './visitProtocol'
+import { CALCULATION, calcWork, itemHours, toNumber, type CalcValue, type Protocol } from './visitProtocol'
 
 /** What a protocol sends along with its PDF: the customer, the answers and the calculation, no drawings, no signature. */
 export interface ProtocolData {
@@ -55,10 +55,11 @@ export function priceCalculation(calc: Record<string, CalcValue>, rates: OfferRa
   const rateOf = new Map(rates.map((r) => [r.key, r.hourlyRate]))
   const groups: PricedGroup[] = CALCULATION.map((group) => {
     const lines = group.items
-      .filter((item) => item.hours || item.material)
+      // Not asked, or answered "nein": nothing to price.
+      .filter((item) => (item.hours || item.material) && calcWork(item, calc))
       .map((item) => {
         const value = calc[item.id] ?? {}
-        const hours = item.hours ? toNumber(value.hours) : 0
+        const hours = itemHours(item, calc)
         const rate = rateOf.get(item.id) ?? null
         return {
           id: item.id,
