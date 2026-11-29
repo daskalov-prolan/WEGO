@@ -656,6 +656,7 @@ export function MyPlanPage({ year, user, onYearChange }: Props) {
           employeeId={user.id}
           colleagues={colleaguesOf(details)}
           onClose={() => setDetails(null)}
+          onChangeVisit={user.doesVisits && details.activity === 'Besichtigung' ? () => { setDetails(null); setChangingVisit(details) } : undefined}
         />
       )}
     </div>
