@@ -501,11 +501,13 @@ export function DayEditor(props: Props) {
                     <Button
                       size="compact-xs"
                       variant="light"
-                      // The whole day: the other half, if it was "verfügbar" and got no site meanwhile, goes with it.
+                      // The whole day: the other half, if it was "verfügbar" and got no site meanwhile, goes with it;
+                      // so does a row still empty for a further site (no site, no note).
                       onClick={() =>
                         setRows((current) =>
                           current
-                            .filter((other, i) => i === index || !(other.free || (other.wasFree && other.siteId === null)))
+                            .filter((other, i) => i === index || !(other.free || (other.type === 'Baustelle' && other.siteId === null
+                              && (other.wasFree || !other.note.trim()))))
                             .map((other) => (other === row ? { ...other, ...WHOLE_DAY } : other)),
                         )
                       }
