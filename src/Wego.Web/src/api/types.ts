@@ -21,6 +21,18 @@ export type ActivityInput = Pick<ActivityDef, 'label' | 'phase' | 'color'>
 export type SiteStatus = 'Angebot' | 'Bauphase' | 'Abgeschlossen' | 'Storniert' | 'Abgelehnt'
 
 /** A document kept with a site, e.g. the protocol of a visit made on the tablet (a PDF). */
+/** A photo of a service call: added by a planner or by a craftsman with the call in his plan. */
+export interface SitePhoto {
+  id: number
+  siteId: number
+  caption: string
+  /** ISO date and time (UTC) */
+  createdAt: string
+  createdBy: string | null
+  /** A planner changes or deletes any photo, a craftsman his own. */
+  mayChange: boolean
+}
+
 export interface SiteDocument {
   id: number
   siteId: number

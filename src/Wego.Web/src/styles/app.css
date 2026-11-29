@@ -4485,3 +4485,233 @@ html.plan-full .shell-nav {
   border-radius: 10px;
   padding: 12px 14px;
 }
+
+/* The photos of a service call: small tiles, the ✕ in the corner, the words under them. */
+.site-photos {
+  margin-bottom: 16px;
+}
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+
+.photo-tile {
+  position: relative;
+  min-width: 0;
+}
+
+.photo-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #e7f2f5;
+}
+
+.photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.photo-delete-ask {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  right: 4px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 13px;
+}
+
+.photo-delete-ask button {
+  color: #fff;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.photo-delete-ask button:first-of-type {
+  background: #d71f27;
+}
+
+.photo-caption-input input {
+  font-size: 12px;
+  border-bottom: 1px dashed #c8e1e8;
+  min-height: 26px;
+  height: 26px;
+}
+
+.photo-caption {
+  margin-top: 3px;
+}
+
+.photo-by {
+  line-height: 1.2;
+}
+
+.photo-add {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 2px dashed #a2cbd7;
+  border-radius: 8px;
+  background: #e7f2f5;
+  color: #0f6378;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  padding: 4px;
+}
+
+.photo-add[disabled] {
+  opacity: 0.6;
+}
+
+.photo-add-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+/* A photo as large as the screen, on black. */
+.photo-viewer {
+  background: #0b0f11;
+  color: #fff;
+}
+
+.photo-viewer-body {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.photo-viewer-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.photo-viewer-close {
+  color: #fff;
+  font-size: 22px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.photo-viewer-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+
+.photo-viewer-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  cursor: zoom-in;
+  user-select: none;
+}
+
+/* Zoomed in: the photo at its own size, moved with the finger or the scroll bars. */
+.photo-viewer-stage.zoomed {
+  display: block;
+  overflow: auto;
+  touch-action: auto;
+}
+
+.photo-viewer-stage.zoomed img {
+  max-width: none;
+  max-height: none;
+  width: 250%;
+  cursor: zoom-out;
+}
+
+.photo-viewer-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 52px;
+  height: 72px;
+  font-size: 40px;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.photo-viewer-arrow.left {
+  left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+.photo-viewer-arrow.right {
+  right: 0;
+  border-radius: 8px 0 0 8px;
+}
+
+.photo-viewer-caption {
+  text-align: center;
+  font-size: 15px;
+  padding: 8px 14px;
+  min-height: 20px;
+}
+
+.photo-viewer-dots {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  padding: 4px 0 18px;
+}
+
+.photo-viewer-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4b5560;
+}
+
+.photo-viewer-dots i.on {
+  background: #fff;
+}

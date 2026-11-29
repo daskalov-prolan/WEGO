@@ -8,6 +8,7 @@ import { formatDate, formatDateLong, formatDayTime } from '../lib/dates'
 import { clientName, clientPhones, formatAddress } from '../lib/sites'
 import { CallButton, SiteWayButtons } from './SiteActions'
 import { SiteDocuments } from './SiteDocuments'
+import { SitePhotos } from './SitePhotos'
 import { VisitProtocol } from './VisitProtocol'
 import { loadDraft } from '../lib/tabletStore'
 import { protocolKey } from '../lib/visitProtocol'
@@ -118,6 +119,9 @@ export function MySiteDetails({ entry, site, plan, employeeId, colleagues, onClo
             </Text>
           </Row>
         )}
+
+        {/* A service call: the photos from the office, and his own (of the damage, or after the work). */}
+        {site.isService && <SitePhotos siteId={site.id} />}
 
         <Group gap="xl" align="flex-start">
           {/* No end is planned, only the start. */}

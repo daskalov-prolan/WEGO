@@ -298,6 +298,76 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
     }
 
     [Fact]
+    public async Task Photos_of_a_service_call_for_the_planners_and_the_craftsman_with_it_in_his_plan()
+    {
+        var planer = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
+        var craftsmanId = await CreateEmployeeAsync(planer, "Bildseher", "bild.seher", "bild-seher-pw-1");
+        await CreateEmployeeAsync(planer, "Bildfremder", "bild.fremder", "bild-fremder-pw-1");
+        var created = await planer.PostAsJsonAsync("/api/sites", new
+        {
+            client = "Familie Bild", nameSource = "Auftraggeber", status = "Bauphase", plannedStart = $"{Year}-06-15", isService = true,
+        });
+        var serviceId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var siteId = await CreateSiteAsync(planer, "Keine Service-Baustelle");
+        // A tiny JPEG: what counts is how it begins.
+        var jpeg = Convert.ToBase64String([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 1, 1, 0, 0xFF, 0xD9]);
+
+        // The planner adds one when entering the call; sent twice (the answer lost), it is kept once.
+        var first = await planer.PostAsJsonAsync($"/api/sites/{serviceId}/photos",
+            new { contentBase64 = jpeg, contentType = "image/jpeg", clientKey = "k-1", caption = "Eckventil links" });
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        var again = await planer.PostAsJsonAsync($"/api/sites/{serviceId}/photos",
+            new { contentBase64 = jpeg, contentType = "image/jpeg", clientKey = "k-1" });
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        var plannerPhoto = (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        // Not a picture, or not a service call: refused.
+        Assert.Equal(HttpStatusCode.BadRequest, (await planer.PostAsJsonAsync($"/api/sites/{serviceId}/photos",
+            new { contentBase64 = Convert.ToBase64String("%PDF-1.4 kein Bild"u8.ToArray()), contentType = "image/jpeg", clientKey = "k-2" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await planer.PostAsJsonAsync($"/api/sites/{siteId}/photos",
+            new { contentBase64 = jpeg, contentType = "image/jpeg", clientKey = "k-3" })).StatusCode);
+
+        // The craftsman sees them once the call is in his plan, and adds his own.
+        var craftsman = await LoginAsync("bild.seher", "bild-seher-pw-1");
+        Assert.Equal(HttpStatusCode.Forbidden, (await craftsman.GetAsync($"/api/sites/{serviceId}/photos")).StatusCode);
+        var put = await planer.PutAsJsonAsync($"/api/plan/{craftsmanId}/{Year}-06-15",
+            new object[] { new { type = "Baustelle", siteId = serviceId, activity = "Sanitaer" } });
+        Assert.True(put.IsSuccessStatusCode, await put.Content.ReadAsStringAsync());
+        var seen = await craftsman.GetFromJsonAsync<JsonElement>($"/api/sites/{serviceId}/photos");
+        var photo = Assert.Single(seen.EnumerateArray());
+        Assert.Equal("Eckventil links", photo.GetProperty("caption").GetString());
+        Assert.False(photo.GetProperty("mayChange").GetBoolean());
+        var image = await craftsman.GetAsync($"/api/sites/photos/{plannerPhoto}");
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        Assert.Equal("image/jpeg", image.Content.Headers.ContentType?.MediaType);
+
+        var own = await craftsman.PostAsJsonAsync($"/api/sites/{serviceId}/photos",
+            new { contentBase64 = jpeg, contentType = "image/jpeg", clientKey = "c-1", caption = "Nachher" });
+        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+        var ownPhoto = await own.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(ownPhoto.GetProperty("mayChange").GetBoolean());
+        Assert.Equal("Bildseher", ownPhoto.GetProperty("createdBy").GetString());
+
+        // He changes and deletes only his own; the planner any.
+        Assert.Equal(HttpStatusCode.Forbidden, (await craftsman.DeleteAsync($"/api/sites/photos/{plannerPhoto}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await craftsman.PutAsJsonAsync($"/api/sites/photos/{plannerPhoto}", new { caption = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await craftsman.PutAsJsonAsync($"/api/sites/photos/{ownPhoto.GetProperty("id").GetInt32()}",
+            new { caption = "Nach der Arbeit" })).StatusCode);
+        var forPlanner = await planer.GetFromJsonAsync<JsonElement>($"/api/sites/{serviceId}/photos");
+        Assert.Equal(["Eckventil links", "Nach der Arbeit"], forPlanner.EnumerateArray().Select(p => p.GetProperty("caption").GetString()));
+        Assert.All(forPlanner.EnumerateArray(), p => Assert.True(p.GetProperty("mayChange").GetBoolean()));
+
+        // Another craftsman, without the call in his plan, sees nothing.
+        var other = await LoginAsync("bild.fremder", "bild-fremder-pw-1");
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync($"/api/sites/{serviceId}/photos")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync($"/api/sites/photos/{plannerPhoto}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsJsonAsync($"/api/sites/{serviceId}/photos",
+            new { contentBase64 = jpeg, contentType = "image/jpeg", clientKey = "o-1" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await planer.DeleteAsync($"/api/sites/photos/{ownPhoto.GetProperty("id").GetInt32()}")).StatusCode);
+        Assert.Single((await planer.GetFromJsonAsync<JsonElement>($"/api/sites/{serviceId}/photos")).EnumerateArray());
+    }
+
+    [Fact]
     public async Task A_service_call_waits_for_the_craftsman_to_confirm_it_who_may_say_no()
     {
         var planer = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);

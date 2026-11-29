@@ -167,6 +167,7 @@ app.MapChangeEndpoints();
 app.MapMeetingEndpoints();
 app.MapCalendarEndpoints();
 app.MapDocumentEndpoints();
+app.MapPhotoEndpoints();
 
 app.Run();
 

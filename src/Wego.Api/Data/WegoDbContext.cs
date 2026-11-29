@@ -11,6 +11,7 @@ public class WegoDbContext(DbContextOptions<WegoDbContext> options) : DbContext(
     public DbSet<SiteTask> SiteTasks => Set<SiteTask>();
     public DbSet<PlanEntry> PlanEntries => Set<PlanEntry>();
     public DbSet<SiteDocument> SiteDocuments => Set<SiteDocument>();
+    public DbSet<SitePhoto> SitePhotos => Set<SitePhoto>();
     public DbSet<OfferRate> OfferRates => Set<OfferRate>();
     public DbSet<SiteHourlyRate> SiteHourlyRates => Set<SiteHourlyRate>();
     public DbSet<SchoolHoliday> SchoolHolidays => Set<SchoolHoliday>();
@@ -115,6 +116,16 @@ public class WegoDbContext(DbContextOptions<WegoDbContext> options) : DbContext(
             e.HasKey(x => x.Key);
             e.Property(x => x.Key).HasMaxLength(50);
             e.Property(x => x.HourlyRate).HasPrecision(8, 2);
+        });
+
+        modelBuilder.Entity<SitePhoto>(e =>
+        {
+            e.Property(x => x.ContentType).HasMaxLength(50);
+            e.Property(x => x.Caption).HasMaxLength(200);
+            e.Property(x => x.CreatedBy).HasMaxLength(200);
+            e.Property(x => x.ClientKey).HasMaxLength(100);
+            e.HasOne(x => x.Site).WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.SiteId, x.ClientKey }).IsUnique();
         });
 
         modelBuilder.Entity<SiteDocument>(e =>

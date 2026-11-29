@@ -1,10 +1,13 @@
 import { Alert, Button, Chip, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { notifications } from '@mantine/notifications'
 import { useRef, useState, type FormEvent } from 'react'
 import { api, messageOf } from '../api/client'
 import type { Activity, Site, SiteInput } from '../api/types'
 import { activityLabel } from '../lib/activities'
 import { formatDateLong, HALF_DAYS } from '../lib/dates'
+import { sendPhoto, type PendingPhoto } from '../lib/photos'
 import { emptySite } from '../lib/sites'
+import { PendingPhotos } from './SitePhotos'
 import { Sheet } from './Sheet'
 import { TimeSelect } from './TimeSelect'
 
@@ -53,6 +56,9 @@ export function ServiceForm({ date, tentative = false, onCreate, onClose, initia
   const [activity, setActivity] = useState<Activity | null>(initialActivity)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Photos for the craftsman (a service call only): sent once the call is made.
+  const [photos, setPhotos] = useState<PendingPhoto[]>([])
+  const [sending, setSending] = useState('')
   // The town filled in from the postal code; one typed by hand is not replaced.
   const filledCity = useRef<string | null>(null)
 
@@ -86,7 +92,26 @@ export function ServiceForm({ date, tentative = false, onCreate, onClose, initia
     setBusy(true)
     setError('')
     try {
-      await onCreate(service, time === 'custom' ? { start: from, end: to } : serviceTimes(time), tentative ? null : activity)
+      const site = await onCreate(service, time === 'custom' ? { start: from, end: to } : serviceTimes(time), tentative ? null : activity)
+      // The call is made: its photos follow. One that does not go is told; the call stays (photos can be added later).
+      const toSend = tentative ? [] : photos
+      let failed = 0
+      for (const [index, photo] of toSend.entries()) {
+        setSending(`Bild ${index + 1} von ${toSend.length} wird hochgeladen …`)
+        try {
+          await sendPhoto((input) => api.uploadPhoto(site.id, input), photo)
+        } catch {
+          failed++
+        }
+      }
+      photos.forEach((photo) => URL.revokeObjectURL(photo.preview))
+      if (failed > 0) {
+        notifications.show({
+          color: 'red',
+          autoClose: false,
+          message: `Der Serviceauftrag ist eingetragen, aber ${failed === 1 ? 'ein Bild konnte' : `${failed} Bilder konnten`} nicht hochgeladen werden. Bitte auf der Seite des Auftrags noch einmal hinzufügen.`,
+        })
+      }
       onClose()
     } catch (e) {
       setError(messageOf(e))
@@ -128,6 +153,7 @@ export function ServiceForm({ date, tentative = false, onCreate, onClose, initia
             <TextInput label="Ort" maxLength={100} style={{ gridColumn: 'span 2' }} {...field('city')} />
           </SimpleGrid>
           <Textarea label="Was ist zu tun" autosize minRows={2} maxLength={1000} {...field('description')} />
+          {!tentative && <PendingPhotos photos={photos} onChange={setPhotos} />}
           {/* The work of a service call, in its colour in the plan; an appointment not confirmed yet has none. */}
           {!tentative && activities.length > 0 && (
             <Select
@@ -177,6 +203,7 @@ export function ServiceForm({ date, tentative = false, onCreate, onClose, initia
               </Group>
             )}
           </div>
+          {sending && <Text size="sm" c="dimmed">{sending}</Text>}
           {error && (
             <Alert color="red" variant="light">
               {error}
