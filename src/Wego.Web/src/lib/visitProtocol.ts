@@ -4,11 +4,14 @@
  * (as the paper forms "Check-Liste Besichtigung (Badumbau)" and "Kalkulation Umbauarbeiten").
  */
 
-/** One question of the check list. A choice is tapped; text and numbers are typed. */
+/**
+ * One question of the check list. A choice is tapped (multi: several may be, kept as "a, b"); text and numbers are
+ * typed.
+ */
 export interface Question {
   id: string
   label: string
-  kind: 'choice' | 'text' | 'number' | 'note'
+  kind: 'choice' | 'multi' | 'text' | 'number' | 'note'
   options?: string[]
   unit?: string
   /** A reminder shown with it, e.g. the new planking of RiGips walls. */
@@ -63,8 +66,11 @@ export const CHECKLIST: Section[] = [
       { id: 'jalousie', label: 'Jalousiekasten vorhanden?', kind: 'choice', options: JA_NEIN },
       { id: 'revisionsklappe', label: 'Revisionsklappe vorhanden?', kind: 'choice', options: JA_NEIN, when: { id: 'jalousie', is: 'ja' } },
       { id: 'lueftung', label: 'Lüftung vorhanden?', kind: 'choice', options: JA_NEIN },
+      { id: 'lueftungBeibehalten', label: 'Lüftung beibehalten?', kind: 'choice', options: JA_NEIN, when: { id: 'lueftung', is: 'ja' } },
       { id: 'lueftungGewuenscht', label: 'Lüftung gewünscht?', kind: 'choice', options: JA_NEIN, when: { id: 'lueftung', is: 'nein' } },
       { id: 'lueftungArt', label: 'Art der Lüftung', kind: 'choice', options: ['manuell', 'elektrisch'], when: { id: 'lueftungGewuenscht', is: 'ja' } },
+      { id: 'fbhVorhanden', label: 'Fußbodenheizung vorhanden?', kind: 'choice', options: JA_NEIN },
+      { id: 'fbTempVorhanden', label: 'Elektrische FB-Temperierung vorhanden?', kind: 'choice', options: JA_NEIN },
     ],
   },
   {
@@ -121,6 +127,8 @@ export const CHECKLIST: Section[] = [
     questions: [
       { id: 'wc', label: 'Vorhandenes WC', kind: 'choice', options: ['wandhängend', 'stehend'] },
       { id: 'wcNeu', label: 'Neues WC', kind: 'choice', options: ['wandhängend', 'stehend'] },
+      { id: 'waschbeckenWand', label: 'Wandmontage Waschbecken möglich?', kind: 'choice', options: JA_NEIN },
+      { id: 'wtVorwand', label: 'WT-Vorwand erforderlich / gewünscht?', kind: 'choice', options: JA_NEIN },
     ],
   },
   {
@@ -129,7 +137,8 @@ export const CHECKLIST: Section[] = [
       { id: 'absperrung', label: 'Separate Absperrung möglich?', kind: 'choice', options: JA_NEIN },
       { id: 'absperrungWo', label: 'Absperrung wo?', kind: 'text', when: { id: 'absperrung', is: 'nein' } },
       { id: 'absperrungZugang', label: 'Zugang?', kind: 'text', when: { id: 'absperrung', is: 'nein' } },
-      { id: 'heizkoerper', label: 'Vorhandener Heizkörper', kind: 'choice', options: ['Badheizkörper', 'Plattenheizkörper'] },
+      // Both may be there.
+      { id: 'heizkoerper', label: 'Vorhandener Heizkörper', kind: 'multi', options: ['Badheizkörper', 'Plattenheizkörper'] },
       { id: 'handtuch', label: 'Handtuchtrockner / Badheizkörper gewünscht?', kind: 'choice', options: JA_NEIN },
       { id: 'fbhWasser', label: 'Fußbodenheizung wasserführend gewünscht?', kind: 'choice', options: JA_NEIN },
     ],
@@ -160,6 +169,10 @@ export interface CalcItem {
   material?: boolean
   qm?: boolean
   options?: string[]
+  /** Asked only when the choice of another line is this one (e.g. how the RiGips goes up). */
+  when?: { id: string; is: string }
+  /** Hours filled in on a new protocol, to be changed (e.g. 3 for fitting a shower tray). */
+  defaultHours?: string
 }
 
 export interface CalcGroup {
@@ -182,23 +195,32 @@ export const CALCULATION: CalcGroup[] = [
   {
     title: 'Maurer / Putz + Trockenbau',
     items: [
-      { id: 'waendeAusgleichen', label: 'Wände ausgleichen', options: ['spachteln', 'mit Rigips verkl. oder putzen'], qm: true },
+      { id: 'waendeAusgleichen', label: 'Wände ausgleichen', options: ['spachteln', 'mit Rigips'], qm: true },
+      {
+        id: 'waendeRigipsArt', label: 'Rigips: Platten kleben oder Ständerwerk aufstellen', options: ['Platten kleben', 'Ständerwerk aufstellen'],
+        when: { id: 'waendeAusgleichen', is: 'mit Rigips' },
+      },
       { id: 'bodenAusgleichen', label: 'Boden ausgleichen', options: JA_NEIN },
-      { id: 'mauern', label: 'Wände / Duschsitz mauern', hours: true, material: true },
-      { id: 'trockenbau', label: 'Trockenbauarbeiten', hours: true, material: true },
+      { id: 'mauern', label: 'Sitz bauen', options: JA_NEIN, hours: true, material: true },
+      { id: 'trockenbau', label: 'Abkofferungen bauen', options: JA_NEIN, hours: true, material: true },
+      { id: 'trennwaende', label: 'Trennwände bauen', options: JA_NEIN, hours: true, material: true },
       { id: 'deckeRigips', label: 'Decke mit RiGips abhängen', options: JA_NEIN },
       { id: 'estrich', label: 'Estricharbeiten', options: JA_NEIN },
-      { id: 'malerarbeiten', label: 'Malerarbeiten', hours: true, material: true },
+      { id: 'estrichBereich', label: 'Estrich: ganzer Raum oder Duschbereich', options: ['ganzer Raum', 'Duschbereich'], when: { id: 'estrich', is: 'ja' } },
     ],
+  },
+  {
+    title: 'Malerarbeiten',
+    items: [{ id: 'malerarbeiten', label: 'Malerarbeiten', hours: true, material: true }],
   },
   {
     title: 'Sanitärinstallation',
     items: [
       { id: 'frischwasser', label: 'Frischwasser-Verteilung', hours: true, material: true },
       { id: 'abfluss', label: 'Abflussleitungen im Bad', hours: true, material: true },
-      { id: 'duschwanne', label: 'Montage + Anschluss Duschwanne', hours: true },
-      { id: 'wanne', label: 'Montage + Anschluss Wanne', hours: true },
-      { id: 'spuelkasten', label: 'Montage + Anschluss UP WC-Spülkasten', hours: true },
+      { id: 'duschwanne', label: 'Montage + Anschluss Duschwanne', hours: true, defaultHours: '3' },
+      { id: 'wanne', label: 'Montage + Anschluss Badewanne', hours: true, defaultHours: '3' },
+      { id: 'spuelkasten', label: 'Montage + Anschluss UP-WC-Spülkasten', hours: true, defaultHours: '3' },
     ],
   },
   {
@@ -293,10 +315,31 @@ export const toNumber = (value: string | undefined) => {
   return Number.isFinite(n) ? n : 0
 }
 
+const CALC_ITEMS = () => CALCULATION.flatMap((group) => group.items)
+
+/** A line of the calculation is asked: no condition, or the choice of the line it depends on is the one named. */
+export function calcShown(item: CalcItem, calc: Record<string, CalcValue>): boolean {
+  if (!item.when) return true
+  if ((calc[item.when.id]?.choice ?? '') !== item.when.is) return false
+  const before = CALC_ITEMS().find((other) => other.id === item.when!.id)
+  return !before || calcShown(before, calc)
+}
+
+/** Hours and material are asked: the line is shown and not answered "nein" (e.g. no seat to build). */
+export const calcWork = (item: CalcItem, calc: Record<string, CalcValue>) => calcShown(item, calc) && calc[item.id]?.choice !== 'nein'
+
+/** The hours of one line that count. */
+export const itemHours = (item: CalcItem, calc: Record<string, CalcValue>) =>
+  item.hours && calcWork(item, calc) ? toNumber(calc[item.id]?.hours) : 0
+
+/** The hours filled in on a new protocol (e.g. 3 for the shower tray), to be changed. */
+export const defaultCalc = (): Record<string, CalcValue> =>
+  Object.fromEntries(CALC_ITEMS().filter((item) => item.defaultHours).map((item) => [item.id, { hours: item.defaultHours }]))
+
 /** The hours of a group of the calculation, and of all of them. */
 export function calcHours(calc: Record<string, CalcValue>, group?: CalcGroup): number {
   const groups = group ? [group] : CALCULATION
-  return groups.reduce((sum, g) => sum + g.items.reduce((s, item) => s + (item.hours ? toNumber(calc[item.id]?.hours) : 0), 0), 0)
+  return groups.reduce((sum, g) => sum + g.items.reduce((s, item) => s + itemHours(item, calc), 0), 0)
 }
 
 /** 2.5 -> "2,5" */
