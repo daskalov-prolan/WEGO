@@ -159,7 +159,10 @@ export function StatusHistory({ history }: { history: StatusChange[] }) {
                   {new Date(entry.changedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}
                 </Table.Td>
                 <Table.Td>
-                  {entry.from ? `${entry.from} → ${entry.to}` : `angelegt als ${entry.to}`}
+                  {entry.from === 'Abgelehnt' && entry.to === 'Angebot'
+                    ? 'wieder aufgenommen'
+                    : entry.from ? `${entry.from} → ${entry.to}` : `angelegt als ${entry.to}`}
+                  {entry.note && <Text span size="sm" c="dimmed">{` (${entry.note})`}</Text>}
                 </Table.Td>
                 <Table.Td c="dimmed">{entry.changedBy}</Table.Td>
               </Table.Tr>

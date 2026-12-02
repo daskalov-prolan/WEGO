@@ -39,7 +39,8 @@ public static class SiteEndpoints
 
     /// <summary>The customer confirmed the appointment: it becomes a service call or a site.</summary>
     public record ConfirmRequest(bool AsService);
-    public record StatusChangeDto(SiteStatus? From, SiteStatus To, DateTime ChangedAt, string? ChangedBy);
+    /// <summary><paramref name="Note"/>: the reason of a no, or the note of a customer taken up again.</summary>
+    public record StatusChangeDto(SiteStatus? From, SiteStatus To, DateTime ChangedAt, string? ChangedBy, string? Note = null);
 
     /// <summary>A site set to done by somebody else than a Planer G, not seen by a Planer G yet.</summary>
     public record DoneReportDto(int Id, int SiteId, string SiteName, DateTime ChangedAt, string? ChangedBy);
@@ -268,7 +269,7 @@ public static class SiteEndpoints
         group.MapGet("/{id:int}/history", async (int id, WegoDbContext db) =>
             await db.SiteStatusChanges.Where(c => c.SiteId == id)
                 .OrderBy(c => c.ChangedAt).ThenBy(c => c.Id)
-                .Select(c => new StatusChangeDto(c.From, c.To, c.ChangedAt, c.ChangedBy))
+                .Select(c => new StatusChangeDto(c.From, c.To, c.ChangedAt, c.ChangedBy, c.Note))
                 .ToListAsync()).RequireAuthorization(Policies.Plan);
 
         // The wages per hour that differ on this site from the usual ones of the employees (Planer G only).

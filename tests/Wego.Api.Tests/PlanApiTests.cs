@@ -1837,6 +1837,46 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
         Assert.Equal(HttpStatusCode.BadRequest, (await g.PostAsJsonAsync($"/api/offers/{yes}/decline", new { reason = "Preis zu hoch" })).StatusCode);
     }
 
+    [Fact]
+    public async Task A_customer_who_said_no_is_taken_up_again_where_he_left_off()
+    {
+        var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
+        var planner = await CreateEmployeeAsync(g, "Zurück Planer", null, null, "PlanerA");
+        var site = await CreateSiteAsync(g, "Kommt Zurück");
+        // The visit was (in the past), the Objektauswahl still ahead when he said no.
+        var visited = DateTime.Today.AddDays(-20).ToString("yyyy-MM-dd");
+        await PlanStepAsync(g, site, "Besichtigung", planner, visited);
+        await PlanStepAsync(g, site, "Objektauswahl", planner, DateTime.Today.AddDays(10).ToString("yyyy-MM-dd"));
+        var reasons = await g.GetFromJsonAsync<JsonElement>($"/api/offers/{site}/decline-reasons");
+        var reason = reasons.GetProperty("reasons").EnumerateArray().First(r => r.GetString() != "Sonstiges").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, (await g.PostAsJsonAsync($"/api/offers/{site}/decline", new { reason, note = "erst mal nicht" })).StatusCode);
+
+        // Only a declined site comes back; once back, not again.
+        var other = await CreateSiteAsync(g, "Nie Abgesagt");
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PostAsJsonAsync($"/api/offers/{other}/reopen", new { note = (string?)null })).StatusCode);
+        var back = await g.PostAsJsonAsync($"/api/offers/{site}/reopen", new { note = "hat sich nach dem Urlaub gemeldet" });
+        Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PostAsJsonAsync($"/api/offers/{site}/reopen", new { note = (string?)null })).StatusCode);
+
+        // In the offers again with the visit done (the Objektauswahl taken out with the no is to plan anew), no longer
+        // among the declined.
+        var offers = await back.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(offers.GetProperty("sites").EnumerateArray(), s => s.GetProperty("id").GetInt32() == site);
+        Assert.Equal(new[] { "Besichtigung" }, StepsOf(offers, site).Select(s => s.GetProperty("activity").GetString()!).ToArray());
+        Assert.DoesNotContain(offers.GetProperty("decided").EnumerateArray(), d => d.GetProperty("siteId").GetInt32() == site);
+        var now = await g.GetFromJsonAsync<JsonElement>($"/api/sites/{site}");
+        Assert.Equal("Angebot", now.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, now.GetProperty("declineReason").ValueKind);
+
+        // The history keeps the no with its reason, and who took him up again with the note.
+        var history = (await g.GetFromJsonAsync<JsonElement>($"/api/sites/{site}/history")).EnumerateArray().ToList();
+        var no = history.Single(h => h.GetProperty("to").GetString() == "Abgelehnt");
+        Assert.Equal($"{reason} – erst mal nicht", no.GetProperty("note").GetString());
+        var again = history.Last();
+        Assert.Equal(("Abgelehnt", "Angebot"), (again.GetProperty("from").GetString(), again.GetProperty("to").GetString()));
+        Assert.Equal("hat sich nach dem Urlaub gemeldet", again.GetProperty("note").GetString());
+    }
+
     private static async Task<int> CreateEmployeeAsync(HttpClient planer, string name, string? userName,
         string? password, string role = "Handwerker", string? mainActivity = null)
     {

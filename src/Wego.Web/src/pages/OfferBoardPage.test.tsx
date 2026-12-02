@@ -113,6 +113,33 @@ describe('OfferBoardPage', () => {
     expect(within(column('Objektauswahl')).queryByText('Heute ausgewählt')).not.toBeInTheDocument()
   })
 
+  it('takes a customer who said no up again, with a note, from the list of the declined', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    let reopened: { url: string; body: unknown } | null = null
+    const declinedOne = { siteId: 20, name: 'Familie Zurück', status: 'Abgelehnt' as const, decidedAt: '2026-11-01T10:00:00Z', plannedStart: null,
+      declineReason: 'Preis zu hoch', declineNote: 'erst mal nicht', declineStep: 'Wartet' }
+    const back: Offers = { ...offers, sites: [...offers.sites, site(20, 'Familie Zurück')] }
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/sites/planners') return new Response(JSON.stringify([{ id: 9, name: 'Marina', isMe: true }]), { status: 200 })
+      if (url.startsWith('/api/plan')) return new Response(JSON.stringify({ employees: [], planners: [], entries: [], sites: [], schoolHolidays: [] }), { status: 200 })
+      if (url.endsWith('/reopen')) {
+        reopened = { url, body: JSON.parse(String(init?.body)) }
+        return new Response(JSON.stringify(back), { status: 200 })
+      }
+      return new Response(JSON.stringify(reopened ? back : { ...offers, decided: [declinedOne] }), { status: 200 })
+    }))
+    renderWithProviders(<OfferBoardPage />)
+    await user.click(await screen.findByRole('button', { name: 'Wieder aufnehmen' }))
+    // The reason of back then is shown in the dialog.
+    expect(await screen.findByText('Grund der Absage: Preis zu hoch – erst mal nicht')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Bemerkung'), 'hat sich wieder gemeldet')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Wieder aufnehmen' }))
+    await waitFor(() => expect(reopened).toEqual({ url: '/api/offers/20/reopen', body: { note: 'hat sich wieder gemeldet' } }))
+    // Back on the board, no longer among the declined.
+    expect(await within(column('Anfrage')).findByText('Familie Zurück')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Wieder aufnehmen' })).not.toBeInTheDocument()
+  })
+
   it('opens the enquiry from its card, calls the customer, and plans a second Objektauswahl', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     renderWithProviders(<OfferBoardPage />)

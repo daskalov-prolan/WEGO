@@ -142,6 +142,8 @@ export const api = {
   acceptOffer: (siteId: number, plannedStart: string) => request<Offers>('POST', `/api/offers/${siteId}/accept`, { plannedStart }),
   declineOffer: (siteId: number, reason: string, note: string | null) =>
     request<Offers>('POST', `/api/offers/${siteId}/decline`, { reason, note }),
+  /** A customer who said no goes on after all: back into the offer phase. */
+  reopenOffer: (siteId: number, note: string | null) => request<Offers>('POST', `/api/offers/${siteId}/reopen`, { note }),
   /** The reasons of saying no at the step where the customer stands. */
   declineReasons: (siteId: number) => request<{ step: string; reasons: string[] }>('GET', `/api/offers/${siteId}/decline-reasons`),
   discardDeclineReport: (siteId: number) => request<Offers>('POST', `/api/offers/${siteId}/decline-report/discard`),

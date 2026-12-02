@@ -56,6 +56,26 @@ export function buildFlow(site: Site, entries: Entry[], history: StatusChange[],
   }
 
   const to = (status: StatusChange['to']) => [...history].reverse().find((h) => h.to === status)
+
+  // A customer who said no and came back: each time, when he said no and why, and who took him up again.
+  history.forEach((change, index) => {
+    if (change.from !== 'Abgelehnt' || change.to !== 'Angebot') return
+    const no = history.slice(0, index).reverse().find((h) => h.to === 'Abgelehnt')
+    // After the steps done (where the customer left off), before those still to come.
+    const at = steps.findLastIndex((step) => step.state === 'done') + 1
+    steps.splice(at, 0, {
+      key: `Wieder-${index}`,
+      title: 'Wieder aufgenommen',
+      state: 'done',
+      when: formatDate(dayOf(change.changedAt)),
+      lines: [
+        no ? `Absage am ${formatDate(dayOf(no.changedAt))}${no.note ? `: ${no.note}` : ''}` : '',
+        change.note ?? '',
+        change.changedBy ? `von ${change.changedBy}` : '',
+      ].filter(Boolean),
+    })
+  })
+
   if (site.status === 'Abgelehnt' || site.status === 'Storniert') {
     const change = to(site.status)
     steps.push({

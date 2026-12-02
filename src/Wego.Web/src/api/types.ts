@@ -68,6 +68,8 @@ export interface StatusChange {
   /** ISO date and time (UTC) */
   changedAt: string
   changedBy: string | null
+  /** The reason of a no, or the note of a customer taken up again. */
+  note?: string | null
 }
 
 export interface User {
