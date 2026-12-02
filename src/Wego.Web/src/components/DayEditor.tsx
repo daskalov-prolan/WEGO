@@ -151,6 +151,9 @@ function withSecond(current: Row[], added: Row): Row[] {
 /** Edits all entries of one employee on one day. Several rows with time windows make a split day. */
 export function DayEditor(props: Props) {
   const { employee, date, entries, sites, onCreateSite, onGoToSite, canAbsence = false, onClose, onSave, onCopy } = props
+  // The offer phase plans its steps on sites still in the offer: one already in the Bauphase is past that,
+  // and picking it here would not make sense.
+  const pickableSites = props.phase === 'Angebot' ? sites.filter((site) => site.status === 'Angebot') : sites
   // A new site row starts without an activity: it follows the site chosen.
   const main = null
   // The activities offered follow the status of an open site. On a done or cancelled site (entries from
@@ -453,7 +456,7 @@ export function DayEditor(props: Props) {
                 )}
                 {row.type === 'Baustelle' && !row.free && (
                   <SitePicker
-                    sites={sites}
+                    sites={pickableSites}
                     value={row.siteId}
                     onChange={(siteId) => {
                       // Another site may be in another status: keep the activity only if it fits there.

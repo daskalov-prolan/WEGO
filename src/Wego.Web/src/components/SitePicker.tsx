@@ -41,10 +41,13 @@ export function SitePicker({ sites, value, onChange, onCreate, onGoToSite, newSi
   // be reserved for a customer who has not said yes.
   const offered = sites.filter((site) => (isOpen(site.status) && !site.isService) || site.id === value)
   const inOffer = (site: Site) => site.status === 'Angebot' && !site.isTentative
-  const item = (site: Site) => ({ value: String(site.id), label: inOffer(site) ? `${site.name} (Angebot)` : site.name })
+  // The distinction (and its "(Angebot)" sign) only matters where both kinds are offered, as in the Bauphase;
+  // in the offer phase every site is still in the offer, so the plain list is clearer there.
+  const mixed = offered.some(inOffer) && offered.some((site) => !inOffer(site))
+  const item = (site: Site) => ({ value: String(site.id), label: mixed && inOffer(site) ? `${site.name} (Angebot)` : site.name })
   const working = offered.filter((site) => !inOffer(site)).map(item)
   const reserving = offered.filter(inOffer).map(item)
-  const data = reserving.length === 0 ? working : [
+  const data = !mixed ? [...working, ...reserving] : [
     ...(working.length > 0 ? [{ group: 'Baustellen', items: working }] : []),
     { group: OFFER_GROUP, items: reserving },
   ]
