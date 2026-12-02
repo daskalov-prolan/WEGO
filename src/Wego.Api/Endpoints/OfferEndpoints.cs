@@ -100,7 +100,8 @@ public static class OfferEndpoints
         site.DeclineNote = note;
         site.DeclineStep = step;
         ClearReport(site);
-        ChangeStatus(db, user, site, SiteStatus.Abgelehnt);
+        // The reason goes into the log too: it stays known when the customer is taken up again.
+        ChangeStatus(db, user, site, SiteStatus.Abgelehnt, DeclineText(reason, note));
         ChangeLog.Add(db, user, ChangeArea.Baustelle, "Abgelehnt", site.Id, before, SiteEndpoints.ToDto(site));
         await db.SaveChangesAsync();
         return null;
@@ -142,6 +143,7 @@ public static class OfferEndpoints
         bool Another = false, DateOnly? From = null);
     public record AcceptInput(DateOnly PlannedStart);
     public record DeclineInput(string Reason, string? Note);
+    public record ReopenInput(string? Note);
 
     /// <summary>How far back decided sites are listed below the overview.</summary>
     private const int DecidedDays = 60;
@@ -205,6 +207,15 @@ public static class OfferEndpoints
             var site = await db.Sites.Include(s => s.Tasks).FirstOrDefaultAsync(s => s.Id == siteId);
             if (site is null) return Results.NotFound();
             if (await DeclineAsync(db, user, site, input.Reason, input.Note) is { } error) return ApiErrors.BadRequest(error);
+            return Results.Ok(await LoadAsync(db));
+        });
+
+        // The customer who said no wants to go on after all: back into the offer, where the steps done left him.
+        group.MapPost("/{siteId:int}/reopen", async (int siteId, ReopenInput input, ClaimsPrincipal user, WegoDbContext db) =>
+        {
+            var site = await db.Sites.FirstOrDefaultAsync(s => s.Id == siteId);
+            if (site is null) return Results.NotFound();
+            if (await ReopenAsync(db, user, site, input.Note) is { } error) return ApiErrors.BadRequest(error);
             return Results.Ok(await LoadAsync(db));
         });
     }
@@ -308,13 +319,42 @@ public static class OfferEndpoints
         return e.StartTime is { } start && e.EndTime is { } end ? $"{what} ({start:HH\\:mm}–{end:HH\\:mm})" : $"{what} (ganzer Tag)";
     }
 
-    private static void ChangeStatus(WegoDbContext db, ClaimsPrincipal user, Site site, SiteStatus to)
+    private static void ChangeStatus(WegoDbContext db, ClaimsPrincipal user, Site site, SiteStatus to, string? note = null)
     {
         db.SiteStatusChanges.Add(new SiteStatusChange
         {
-            SiteId = site.Id, From = site.Status, To = to, ChangedAt = DateTime.UtcNow, ChangedBy = user.Identity?.Name,
+            SiteId = site.Id, From = site.Status, To = to, ChangedAt = DateTime.UtcNow, ChangedBy = user.Identity?.Name, Note = note,
         });
         site.Status = to;
+    }
+
+    /// <summary>"Preis – zu teuer": the reason of a no with its note, as kept in the log.</summary>
+    internal static string? DeclineText(string? reason, string? note) =>
+        string.Join(" – ", new[] { reason, note }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } text ? text : null;
+
+    /// <summary>
+    /// A customer who said no comes back: the site is in the offer again, with the steps done so far (the card stands
+    /// after the last of them); the no stays in the log with its reason.
+    /// </summary>
+    /// <returns>Why it cannot be saved, or null.</returns>
+    internal static async Task<string?> ReopenAsync(WegoDbContext db, ClaimsPrincipal user, Site site, string? note)
+    {
+        if (site.Status != SiteStatus.Abgelehnt) return "Nur eine abgesagte Baustelle kann wieder aufgenommen werden.";
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (note?.Length > 500) return "Die Bemerkung darf höchstens 500 Zeichen lang sein.";
+
+        var before = SiteEndpoints.ToDto(site);
+        // A no from before the reason was logged: the reason is written to it now, before it is cleared on the site.
+        var no = await db.SiteStatusChanges.Where(c => c.SiteId == site.Id && c.To == SiteStatus.Abgelehnt)
+            .OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync();
+        if (no is { Note: null }) no.Note = DeclineText(site.DeclineReason, site.DeclineNote);
+        site.DeclineReason = null;
+        site.DeclineNote = null;
+        site.DeclineStep = null;
+        ChangeStatus(db, user, site, SiteStatus.Angebot, note);
+        ChangeLog.Add(db, user, ChangeArea.Baustelle, "Wieder aufgenommen", site.Id, before, SiteEndpoints.ToDto(site));
+        await db.SaveChangesAsync();
+        return null;
     }
 
     /// <summary>The calls of these enquiries that did not reach the customer: the last of each, with the number.</summary>

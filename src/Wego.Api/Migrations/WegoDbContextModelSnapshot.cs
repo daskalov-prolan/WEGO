@@ -822,6 +822,10 @@ namespace Wego.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("Note")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)");
+
                     b.Property<DateTime?>("ReportSeenAt")
                         .HasColumnType("timestamp with time zone");
 

@@ -179,6 +179,11 @@ public class SiteStatusChange
     public string? ChangedBy { get; set; }
 
     /// <summary>
+    /// What goes with the change: for a no, its reason (and note); for a customer taken up again, the planner's note.
+    /// </summary>
+    public string? Note { get; set; }
+
+    /// <summary>
     /// A site set to done: when a Planer G saw it (and saved the summary, or not). Set at once when a Planer G
     /// set it done himself: he was asked for the summary then. Null: still to be shown to Planer G.
     /// </summary>

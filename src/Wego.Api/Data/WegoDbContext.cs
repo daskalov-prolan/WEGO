@@ -143,6 +143,7 @@ public class WegoDbContext(DbContextOptions<WegoDbContext> options) : DbContext(
             e.Property(x => x.From).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.To).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.ChangedBy).HasMaxLength(200);
+            e.Property(x => x.Note).HasMaxLength(600);
             e.HasOne(x => x.Site).WithMany(x => x.StatusChanges).HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.SiteId, x.ChangedAt });
         });

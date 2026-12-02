@@ -30,6 +30,7 @@ import { formatDate, formatTimeRange } from '../lib/dates'
 import { clientName, clientPhones, formatAddress, toSiteInput } from '../lib/sites'
 import { finishSite } from '../lib/siteDone'
 import { StandardFlowDialog } from '../components/StandardFlowDialog'
+import { ReopenDialog } from '../components/ReopenDialog'
 import { handOverUndo } from '../lib/undoHandoff'
 
 interface Props {
@@ -72,6 +73,7 @@ export function SitePage({ siteId, canSeeEmployees = false }: Props) {
   const [mergeTarget, setMergeTarget] = useState<string | null>(null)
   const [merging, setMerging] = useState(false)
   const [tab, setTab] = useState<string | null>('planung')
+  const [reopening, setReopening] = useState(false)
 
   // The planners, for the name of the one in charge (Bearbeiter).
   const [planners, setPlanners] = useState<Planner[]>([])
@@ -211,6 +213,8 @@ export function SitePage({ siteId, canSeeEmployees = false }: Props) {
                   </Button>
                 </Menu.Target>
                 <Menu.Dropdown>
+                  {/* The customer who said no wants to go on after all. */}
+                  {declined && <Menu.Item onClick={() => setReopening(true)}>↩ Wieder aufnehmen …</Menu.Item>}
                   {statusActions.map((action) => (
                     <Menu.Item key={action.status} onClick={() => void changeStatus(action.status)}>
                       {action.label}
@@ -269,7 +273,27 @@ export function SitePage({ siteId, canSeeEmployees = false }: Props) {
         <Alert color="gray" variant="light" my="sm" title="Abgelehnt" className="site-declined">
           {site.declineReason ?? 'Ohne Grund eingetragen.'}
           {site.declineNote ? ` – ${site.declineNote}` : ''}
+          <div>
+            <Button size="compact-sm" variant="light" mt="xs" onClick={() => setReopening(true)}>
+              ↩ Wieder aufnehmen
+            </Button>
+          </div>
         </Alert>
+      )}
+      {reopening && site && (
+        <ReopenDialog
+          name={site.name}
+          reason={[site.declineReason, site.declineNote].filter(Boolean).join(' – ')}
+          onClose={() => setReopening(false)}
+          onSave={async (note) => {
+            await api.reopenOffer(site.id, note)
+            replace(await api.site(site.id))
+            setPlanVersion((version) => version + 1)
+            setTab('planung')
+            setReopening(false)
+            notifications.show({ message: `${site.name}: wieder in der Angebotsphase.`, color: 'green' })
+          }}
+        />
       )}
 
       {error && (

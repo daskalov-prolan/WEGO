@@ -3,8 +3,9 @@ import { DateInput } from '@mantine/dates'
 import { notifications } from '@mantine/notifications'
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { api, messageOf } from '../api/client'
-import type { Activity, DeclineReport, Entry, Offers, OfferStep, PlanEmployee, Planner, Site, StepInput } from '../api/types'
+import type { Activity, DecidedOffer, DeclineReport, Entry, Offers, OfferStep, PlanEmployee, Planner, Site, StepInput } from '../api/types'
 import { OfferSteps } from '../components/OfferSteps'
+import { ReopenDialog } from '../components/ReopenDialog'
 import { Sheet } from '../components/Sheet'
 import { VisitPlanner } from '../components/VisitPlanner'
 import { useLiveChanges } from '../lib/useLiveChanges'
@@ -142,6 +143,8 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
   const [step, setStep] = useState<StepDraft | null>(null)
   const [accepting, setAccepting] = useState<Site | null>(null)
   const [declining, setDeclining] = useState<Site | null>(null)
+  // A declined customer who wants to go on after all.
+  const [reopening, setReopening] = useState<DecidedOffer | null>(null)
   // A reported no being confirmed: its reason preset.
   const [confirming, setConfirming] = useState<DeclineReport | null>(null)
   const today = todayIso()
@@ -419,9 +422,12 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
             <ul>
               {declined.map((d) => (
                 <li key={d.siteId}>
-                  {d.name}: {d.declineReason}
+                  <Anchor href={`#/baustellen/${d.siteId}`}>{d.name}</Anchor>: {d.declineReason}
                   {d.declineNote ? ` (${d.declineNote})` : ''}
-                  {d.declineStep && DECLINE_STEPS[d.declineStep] ? <Text span size="xs" c="dimmed"> · {DECLINE_STEPS[d.declineStep]}</Text> : null}
+                  {d.declineStep && DECLINE_STEPS[d.declineStep] ? <Text span size="xs" c="dimmed"> · {DECLINE_STEPS[d.declineStep]}</Text> : null}{' '}
+                  <Button size="compact-xs" variant="light" ml={4} onClick={() => setReopening(d)}>
+                    Wieder aufnehmen
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -512,6 +518,17 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
             await decide(api.declineOffer(declining.id, reason, note), `${declining.name}: abgelehnt.`)
             setDeclining(null)
             setConfirming(null)
+          }}
+        />
+      )}
+      {reopening && (
+        <ReopenDialog
+          name={reopening.name}
+          reason={[reopening.declineReason, reopening.declineNote].filter(Boolean).join(' – ')}
+          onClose={() => setReopening(null)}
+          onSave={async (note) => {
+            await decide(api.reopenOffer(reopening.siteId, note), `${reopening.name}: wieder in der Angebotsphase.`)
+            setReopening(null)
           }}
         />
       )}
