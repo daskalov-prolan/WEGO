@@ -39,15 +39,20 @@ export function SitePicker({ sites, value, onChange, onCreate, onGoToSite, newSi
   // Done and cancelled sites are not offered for new work, nor service calls (each is for its one day); one
   // chosen before stays visible. Sites still in the offer come last, under a heading of their own: they can only
   // be reserved for a customer who has not said yes.
-  const offered = sites.filter((site) => (isOpen(site.status) && !site.isService) || site.id === value)
+  // Appointments not confirmed yet ("? Name") at the end of the list: the sites themselves come first.
+  const offered = sites
+    .filter((site) => (isOpen(site.status) && !site.isService) || site.id === value)
+    .sort((a, b) => Number(a.isTentative ?? false) - Number(b.isTentative ?? false))
   const inOffer = (site: Site) => site.status === 'Angebot' && !site.isTentative
-  // The distinction (and its "(Angebot)" sign) only matters where both kinds are offered, as in the Bauphase;
-  // in the offer phase every site is still in the offer, so the plain list is clearer there.
-  const mixed = offered.some(inOffer) && offered.some((site) => !inOffer(site))
+  // The distinction (and its "(Angebot)" sign) only matters where both kinds of sites are offered, as in the
+  // Bauphase; in the offer phase every site is still in the offer (the appointments not confirmed set aside), so the
+  // plain list is clearer there.
+  const mixed = offered.some(inOffer) && offered.some((site) => !inOffer(site) && !site.isTentative)
   const item = (site: Site) => ({ value: String(site.id), label: mixed && inOffer(site) ? `${site.name} (Angebot)` : site.name })
   const working = offered.filter((site) => !inOffer(site)).map(item)
   const reserving = offered.filter(inOffer).map(item)
-  const data = !mixed ? [...working, ...reserving] : [
+  // Not mixed: either sites at work, or (in the offer phase) sites in the offer and after them the appointments.
+  const data = !mixed ? [...reserving, ...working] : [
     ...(working.length > 0 ? [{ group: 'Baustellen', items: working }] : []),
     { group: OFFER_GROUP, items: reserving },
   ]
