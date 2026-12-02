@@ -89,20 +89,31 @@ export interface MatrixProps {
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /**
- * Mouse: press and drag over cells selects a rectangle, Ctrl/Cmd+click adds single cells, a plain click
- * opens the day. Touch: a long press starts the selection, then every tap adds or removes a cell.
+ * Mouse, as in Excel: press and drag over cells selects a rectangle, Shift+click selects from the field clicked
+ * last, Ctrl/Cmd+click adds single cells; a plain click marks the entry or opens the day, Alt+drag on an entry
+ * moves it. Touch: a long press starts the selection, then every tap adds or removes a cell.
  */
 function useCellSelection(props: MatrixProps, days: Day[]) {
   const { employees, selectable, selected, onSelectedChange, onOpen } = props
   const drag = useRef<{ employee: number; day: number; moved: boolean } | null>(null)
+  // The field clicked last: Shift+click selects from there to the field clicked, as in Excel.
+  const anchor = useRef<{ employee: number; day: number } | null>(null)
   const press = useRef<{ timer: number; x: number; y: number } | null>(null)
   const pointerType = useRef('mouse')
   const swallowClick = useRef(false)
+  // A drag starting on an entry selects too: the entry's own drag (to move it, which takes Alt) is switched off
+  // for the moment and back on once the mouse is let go.
+  const suppressed = useRef<HTMLElement | null>(null)
+  const restore = () => {
+    suppressed.current?.setAttribute('draggable', 'true')
+    suppressed.current = null
+  }
 
   useEffect(() => {
     const end = () => {
       if (drag.current?.moved) swallowClick.current = true
       drag.current = null
+      restore()
     }
     window.addEventListener('pointerup', end)
     return () => window.removeEventListener('pointerup', end)
@@ -119,7 +130,8 @@ function useCellSelection(props: MatrixProps, days: Day[]) {
     const keys = new Set<string>()
     for (let e = Math.min(from.employee, to.employee); e <= Math.max(from.employee, to.employee); e++) {
       for (let d = Math.min(from.day, to.day); d <= Math.max(from.day, to.day); d++) {
-        keys.add(cellKey(employees[e].id, days[d].iso))
+        // The rows may have changed since the field clicked last (e.g. employees hidden).
+        if (employees[e] && days[d]) keys.add(cellKey(employees[e].id, days[d].iso))
       }
     }
     return keys
@@ -146,8 +158,23 @@ function useCellSelection(props: MatrixProps, days: Day[]) {
           if (event.button !== 0) return
           if (event.ctrlKey || event.metaKey) {
             toggle(key)
+            anchor.current = { employee: employeeIndex, day: dayIndex }
             swallowClick.current = true
             return
+          }
+          restore()
+          // Alt: the entry under the mouse is dragged to move it, no selection.
+          if (event.altKey) return
+          if (event.shiftKey && anchor.current) {
+            onSelectedChange(rectangle(anchor.current, { employee: employeeIndex, day: dayIndex }))
+            swallowClick.current = true
+            return
+          }
+          anchor.current = { employee: employeeIndex, day: dayIndex }
+          const chip = (event.target as HTMLElement).closest<HTMLElement>('[draggable="true"]')
+          if (chip) {
+            chip.setAttribute('draggable', 'false')
+            suppressed.current = chip
           }
           drag.current = { employee: employeeIndex, day: dayIndex, moved: false }
         } else {
@@ -422,6 +449,7 @@ function Compact({
   onTextClick,
   draggable = false,
   reserved = false,
+  drop,
 }: {
   entries: Entry[]
   text: string
@@ -431,6 +459,8 @@ function Compact({
   draggable?: boolean
   /** The first entry is a reserved day (framed in black on white). */
   reserved?: boolean
+  /** Handlers to take something dropped on this entry (e.g. an activity from above the plan). */
+  drop?: DropHandlers
 }) {
   const first = entries[0]
   return (
@@ -438,6 +468,7 @@ function Compact({
       className={['cell-compact', `compact-${first.type.toLowerCase()}`, dimmed ? 'dimmed' : '', draggable ? 'drag-source' : '', reserved ? 'reserved' : ''].join(' ')}
       style={entryStyle(first)}
       {...dragSource({ kind: 'entry', entry: first }, draggable && first.type === 'Baustelle')}
+      {...drop}
     >
       <span className="compact-name" onClick={onTextClick}>
         {first.type === 'Baustelle' && isMarkedStep(first.activity) && (
@@ -672,6 +703,7 @@ const EmployeeCell = memo(function EmployeeCell(cell: EmployeeCellProps) {
             reserved={cell.reserved[0] === '1'}
             onTextClick={cell.marks ? undefined : (event) => first.siteId !== null && openSite(first.siteId, event)}
             draggable={cell.draggable}
+            drop={cell.draggable ? lateDrop(() => props().dropOnEntry?.(first)) : undefined}
           />
         )}
         {/* The month: the meetings and busy times as signs below the short form of the day. */}
@@ -922,7 +954,14 @@ const SiteCell = memo(function SiteCell(cell: SiteCellProps) {
           ))}
         </span>
         {entries.length > 0 && (
-          <Compact entries={entries} text={labels[0]} dimmed={false} draggable={cell.draggable} reserved={cell.reserved[0] === '1'} />
+          <Compact
+            entries={entries}
+            text={labels[0]}
+            dimmed={false}
+            draggable={cell.draggable}
+            reserved={cell.reserved[0] === '1'}
+            drop={cell.draggable ? lateDrop(() => props().dropOnEntry?.(entries[0])) : undefined}
+          />
         )}
       </button>
     </td>

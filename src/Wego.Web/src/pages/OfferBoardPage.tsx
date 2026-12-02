@@ -39,8 +39,11 @@ function stageOf(site: Site, steps: OfferStep[], order: Activity[], today: strin
     const own = steps.filter((step) => step.siteId === site.id && step.activity === activity)
     if (own.length === 0) return { column: index === 0 ? 'Anfrage' : activity, next: activity, planned: null }
     // The next appointment ahead (a step may have several, e.g. a second Objektauswahl). An appointment of today
-    // is still ahead: the card moves on the day after, once the day is over.
-    const ahead = own.filter((step) => step.date >= today)
+    // is still ahead: the card moves on the day after, once the day is over - unless the next step is already
+    // planned too (entered right away from the calendar): then today's appointment is done and the card moves on
+    // at once. A step planned ahead of a future appointment still waits for it, as before.
+    const movedOn = own.some((step) => step.date === today) && order.slice(index + 1).some((next) => steps.some((step) => step.siteId === site.id && step.activity === next))
+    const ahead = own.filter((step) => step.date >= today && !(movedOn && step.date === today))
     if (ahead.length > 0) return { column: activity, next: null, planned: ahead.filter((step) => step.date === ahead[0].date) }
   }
   return { column: WAITING, next: null, planned: null }

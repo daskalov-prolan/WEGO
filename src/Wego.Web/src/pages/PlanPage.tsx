@@ -101,6 +101,7 @@ type AbsenceType = Exclude<EntryType, 'Baustelle'>
 const HIDDEN_KEY = 'wego.plan.hiddenEmployees'
 const WEEKENDS_KEY = 'wego.plan.showWeekends'
 const PERSPECTIVE_KEY = 'wego.plan.perspective'
+const VIEW_KEY = 'wego.plan.view'
 // The first day in view when a site was opened from the plan: going back returns there.
 const RETURN_KEY = 'wego.plan.returnTo'
 
@@ -164,6 +165,15 @@ function loadPerspective(): Perspective {
     return localStorage.getItem(PERSPECTIVE_KEY) === 'sites' ? 'sites' : 'employees'
   } catch {
     return 'employees'
+  }
+}
+
+/** Woche or Monat, as chosen last: the plan remounts on a year change (see App.tsx), which would else forget it. */
+function loadView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'month' ? 'month' : 'week'
+  } catch {
+    return 'week'
   }
 }
 
@@ -266,7 +276,7 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
 
   const [plan, setPlan] = useState<Plan | null>(null)
   const [error, setError] = useState('')
-  const [chosenView, setChosenView] = useState<View>('week')
+  const [chosenView, setChosenView] = useState<View>(loadView)
   // The days that are currently in view; follows the scrolling.
   // The plan opens at today (or, back from a site, where it was); one scrolls from there into the past or the future.
   const [returnDate] = useState(loadReturnDate)
@@ -860,6 +870,11 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
   const changeZoom = (next: View) => {
     pendingScroll.current = { iso: visibleRef.current.from, smooth: false }
     setChosenView(next)
+    try {
+      localStorage.setItem(VIEW_KEY, next)
+    } catch {
+      // Without storage the choice lasts until the page is reloaded.
+    }
   }
 
   const toggleWeekends = (fold: boolean) => {
@@ -1096,6 +1111,13 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
       notifications.show({ color: 'red', message: messageOf(e) })
     }
   }
+
+  // Urlaub and Krank stay: they are changed under Verwaltung.
+  const clearSelection = () =>
+    applyToSelection(
+      (employeeId, date) => entriesOf(employeeId, date).filter((entry) => entry.type !== 'Baustelle').map(toInput),
+      `${selected.size} ${selected.size === 1 ? 'Feld' : 'Felder'} geleert.`,
+    )
 
   const title = <PlanTitle subscribe={subscribeVisible} getVisible={getVisible} view={view} year={year} />
 
@@ -1863,13 +1885,34 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
         onWheel={onWheel}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
-        // Strg+C / Strg+X: the marked entry, else the whole field clicked last (with its notes);
-        // Strg+V: into the selected fields, else into the field clicked last.
+        // As in Excel. Strg+C / Strg+X: the selected fields, else the marked entry, else the field clicked last
+        // (with its notes); Strg+V: into the selected fields, else into the field clicked last. Entf: empties the
+        // selected fields, else deletes the marked entry, else empties the field clicked last. Esc: no selection.
         onKeyDown={(event) => {
-          if (!canEdit || !(event.ctrlKey || event.metaKey)) return
+          if (!canEdit) return
+          const target = event.target as HTMLElement
+          if (target.closest('input, textarea, [contenteditable="true"]')) return
+          const focused = target.closest<HTMLElement>('[data-cell]')?.dataset.cell
+          if (event.key === 'Escape' && selected.size > 0) {
+            setSelected(new Set())
+            return
+          }
+          if ((event.key === 'Delete' || event.key === 'Backspace') && !event.ctrlKey && !event.metaKey) {
+            const field = focused ? parseKey(focused) : null
+            const inField = field ? entriesOf(field.employeeId, field.date).filter((entry) => entry.type === 'Baustelle') : []
+            if (selected.size > 0) clearSelection()
+            else if (markedEntry) remove([markedEntry]).catch(fail)
+            else if (inField.length > 0) remove(inField).catch(fail)
+            else return
+            event.preventDefault()
+            return
+          }
+          if (!(event.ctrlKey || event.metaKey)) return
           const key = event.key.toLowerCase()
-          const focused = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]')?.dataset.cell
-          if (key === 'c' || key === 'x') {
+          if ((key === 'c' || key === 'x') && selected.size > 1 && selectedEntries.length > 0) {
+            event.preventDefault()
+            copySelection(key === 'x')
+          } else if (key === 'c' || key === 'x') {
             const field = focused ? parseKey(focused) : null
             const entries = markedEntry ? [markedEntry] : field ? entriesOf(field.employeeId, field.date) : []
             const notes = !markedEntry && field ? (notesByCell.get(focused!) ?? []) : []
@@ -1974,13 +2017,7 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
                 size="xs"
                 variant="subtle"
                 color="gray"
-                // Urlaub and Krank stay: they are changed under Verwaltung.
-                onClick={() =>
-                  applyToSelection(
-                    (employeeId, date) => entriesOf(employeeId, date).filter((entry) => entry.type !== 'Baustelle').map(toInput),
-                    `${selected.size} Felder geleert.`,
-                  )
-                }
+                onClick={clearSelection}
               >
                 Leeren
               </Button>

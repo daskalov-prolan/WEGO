@@ -372,6 +372,23 @@ describe('PlanPage', () => {
     expect(sessionStorage.getItem('wego.plan.returnTo')).toBe('2025-12-29')
   })
 
+  it('keeps Monat chosen across a year change, where App.tsx remounts the plan with a new key', async () => {
+    vi.setSystemTime(new Date('2026-12-02T09:00:00'))
+    const { unmount } = renderWithProviders(<PlanPage year={2026} canEdit={false} />)
+    await screen.findByText(/KW/)
+    await userEvent.click(screen.getByRole('button', { name: 'Heute' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Monat' }))
+    expect(screen.getAllByText('Dezember 2026').length).toBeGreaterThan(0)
+    // App.tsx keys the plan by the year: crossing into January remounts it from scratch.
+    unmount()
+
+    fetchMock.mockImplementation(async (url: string) =>
+      new Response(JSON.stringify(url.includes('year=2027') ? { ...plan, year: 2027 } : plan), { status: 200 }),
+    )
+    renderWithProviders(<PlanPage year={2027} canEdit={false} />)
+    expect(await screen.findByRole('radio', { name: 'Monat' })).toBeChecked()
+  })
+
   it('opens a read-only day for employees and the editor for planners', async () => {
     const { unmount } = renderWithProviders(<PlanPage year={2026} canEdit={false} />)
     await userEvent.click(await screen.findByRole('button', { name: /Anna, Montag, 02.03.2026/ }))
@@ -460,6 +477,31 @@ describe('PlanPage', () => {
     expect(JSON.parse(String(call[1].body))).toEqual([
       { employeeId: 3, date: '2026-03-02', entries: [expect.objectContaining({ siteId: 50, activity: 'Objektauswahl' })] },
     ])
+  })
+
+  it('offers only sites still in the offer when planning a step of the offer phase', async () => {
+    const user = userEvent.setup()
+    const withOffer: Plan = {
+      ...plan,
+      sites: [...plan.sites, { ...noAddress, id: 14, name: 'Familie Spät', status: 'Angebot' as const }],
+      employees: [...plan.employees, { id: 3, name: 'Clara', mainActivity: null, additionalActivities: [], isPlaner: true, isCraftsman: false }],
+    }
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify(withOffer), { status: 200 }))
+    renderWithProviders(<PlanPage year={2026} phase="Angebot" canEdit />)
+    await screen.findByText(/KW 10/)
+
+    const legend = screen.getByRole('group', { name: 'Tätigkeiten der Angebotsphase' })
+    const handover = within(legend).getByText('Angebotsübergabe').closest('.flow-step')!
+    const monday = cell(/Clara, Montag, 02.03.2026/).closest('td')!
+    fireEvent.dragStart(handover)
+    fireEvent.dragOver(monday)
+    fireEvent.drop(monday)
+    fireEvent.dragEnd(handover)
+
+    await user.click(await screen.findByPlaceholderText('Baustelle suchen'))
+    expect(await screen.findByRole('option', { name: 'Familie Spät', hidden: true })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Familie Schulze/, hidden: true })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Familie Werner/, hidden: true })).not.toBeInTheDocument()
   })
 
   it('opens the day when an activity of the construction phase is dragged onto it', async () => {
@@ -619,6 +661,34 @@ describe('PlanPage', () => {
     await user.click(screen.getByRole('button', { name: /Wiederherstellen/ }))
     await waitFor(() => expect(batches()).toHaveLength(3))
     expect(batches()[2]).toEqual(batches()[0])
+  })
+
+  it('selects as in Excel: Shift+click from the field clicked last, Esc lifts it, Entf empties the fields', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<PlanPage year={2026} canEdit canAbsence />)
+    await screen.findByText(/KW 10/)
+    const batches = () => fetchMock.mock.calls.filter(([url]) => url === '/api/plan/batch').map(([, init]) => JSON.parse(String(init.body)))
+
+    await user.click(cell(/Anna, Montag, 02.03.2026/))
+    await user.keyboard('{Shift>}')
+    await user.click(cell(/Bernd, Dienstag, 03.03.2026/))
+    await user.keyboard('{/Shift}')
+    expect(screen.getByText('4 Felder ausgewählt')).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByText('4 Felder ausgewählt')).not.toBeInTheDocument()
+
+    await user.keyboard('{Shift>}')
+    await user.click(cell(/Bernd, Dienstag, 03.03.2026/))
+    await user.keyboard('{/Shift}')
+    await user.keyboard('{Delete}')
+    await waitFor(() => expect(batches()).toHaveLength(1))
+    expect(batches()[0]).toEqual([
+      { employeeId: 1, date: '2026-03-02', entries: [] },
+      { employeeId: 1, date: '2026-03-03', entries: [] },
+      { employeeId: 2, date: '2026-03-02', entries: [] },
+      { employeeId: 2, date: '2026-03-03', entries: [] },
+    ])
   })
 
   it('takes back several changes one after the other, also when the plan was opened again', async () => {
