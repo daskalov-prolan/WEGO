@@ -124,7 +124,13 @@ public static class OfferEndpoints
     /// </summary>
     public record OffersDto(IReadOnlyList<SiteEndpoints.SiteDto> Sites, IReadOnlyList<StepDto> Steps,
         IReadOnlyList<string> StepActivities, IReadOnlyList<DecidedDto> Decided, IReadOnlyList<CallDto> Calls,
-        IReadOnlyList<DeclineReportDto> Reports);
+        IReadOnlyList<DeclineReportDto> Reports, IReadOnlyList<VisitDocumentDto> Documents);
+
+    /// <summary>
+    /// A document of a visit sent from the tablet (the protocol, the confirmation signed by the customer): shown on the
+    /// card of the enquiry, to open it straight from there. <paramref name="At"/>: when it came in (UTC).
+    /// </summary>
+    public record VisitDocumentDto(int Id, int SiteId, string Kind, DateTime At, string? By);
 
     /// <summary>A no reported by who visits, waiting for a planner to confirm it.</summary>
     public record DeclineReportDto(int SiteId, string Reason, string? Note, string By, DateTime At);
@@ -391,8 +397,16 @@ public static class OfferEndpoints
             .Select(c => new DecidedDto(c.SiteId, c.Site.Name, c.To, c.ChangedAt, c.Site.PlannedStart, c.Site.DeclineReason, c.Site.DeclineNote, c.Site.DeclineStep))
             .ToList();
 
+        // The documents of the visits that came in from the tablet, the newest first (without their content).
+        var documents = await db.SiteDocuments.AsNoTracking()
+            // "Besichtigungsprotokoll" and "Bestätigung Besichtigung".
+            .Where(d => ids.Contains(d.SiteId) && d.Kind.Contains("Besichtigung"))
+            .OrderByDescending(d => d.CreatedAt)
+            .Select(d => new VisitDocumentDto(d.Id, d.SiteId, d.Kind, d.CreatedAt, d.CreatedBy))
+            .ToListAsync();
+
         return new OffersDto(sites.Select(SiteEndpoints.ToDto).ToList(),
             entries.Select(e => new StepDto(e.SiteId!.Value, e.Activity!, e.Id, e.EmployeeId, e.Employee.Name, e.Date, e.StartTime, e.EndTime)).ToList(),
-            steps, decided, await CallsAsync(db, ids), sites.Select(ReportOf).OfType<DeclineReportDto>().ToList());
+            steps, decided, await CallsAsync(db, ids), sites.Select(ReportOf).OfType<DeclineReportDto>().ToList(), documents);
     }
 }

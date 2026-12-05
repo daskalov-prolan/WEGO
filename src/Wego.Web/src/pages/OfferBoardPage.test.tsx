@@ -49,6 +49,12 @@ const offers: Offers = {
   decided: [],
   // Stefan reported on the telephone that this customer says no.
   reports: [{ siteId: 2, reason: 'Kein Interesse mehr', note: 'baut nicht mehr um', by: 'Stefan', at: '2026-11-10T09:00:00Z' }],
+  // The visit of Besichtigt sent from the tablet: its protocol and the confirmation (sent twice, the newest first).
+  documents: [
+    { id: 31, siteId: 2, kind: 'Besichtigungsprotokoll', at: '2026-11-05T15:00:00Z', by: 'Stefan Buder' },
+    { id: 32, siteId: 2, kind: 'Bestätigung Besichtigung', at: '2026-11-05T15:00:00Z', by: 'Stefan Buder' },
+    { id: 30, siteId: 2, kind: 'Besichtigungsprotokoll', at: '2026-11-05T12:00:00Z', by: 'Stefan Buder' },
+  ],
 }
 
 let declined: unknown = null
@@ -111,6 +117,17 @@ describe('OfferBoardPage', () => {
     await screen.findByText('Neu')
     expect(within(column('Angebotsübergabe')).getByText('Heute ausgewählt')).toBeInTheDocument()
     expect(within(column('Objektauswahl')).queryByText('Heute ausgewählt')).not.toBeInTheDocument()
+  })
+
+  it('opens the documents of a visit sent from the tablet straight from the card', async () => {
+    renderWithProviders(<OfferBoardPage />)
+    const card = (await screen.findByText('Besichtigt')).closest('article')!
+    expect(card).toHaveTextContent('Besichtigung übertragen Do 05.11. · Stefan Buder')
+    expect(within(card).getByRole('link', { name: 'Protokoll' })).toHaveAttribute('href', '/api/sites/documents/31')
+    expect(within(card).getByRole('link', { name: 'Bestätigung' })).toHaveAttribute('href', '/api/sites/documents/32')
+    expect(within(card).getAllByRole('link', { name: 'Protokoll' })).toHaveLength(1)
+    // A visit not sent: nothing.
+    expect(screen.getByText('Geplant').closest('article')).not.toHaveTextContent('übertragen')
   })
 
   it('takes a customer who said no up again, with a note, from the list of the declined', async () => {

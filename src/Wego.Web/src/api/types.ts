@@ -214,6 +214,17 @@ export interface Offers {
   calls?: CallAttempt[]
   /** Noes reported by who visits, for a planner to confirm. */
   reports?: DeclineReport[]
+  /** The documents of the visits sent from the tablet, newest first: opened straight from the card. */
+  documents?: VisitDocument[]
+}
+
+/** A document of a visit (protocol or confirmation) as it came in from the tablet; at: UTC. */
+export interface VisitDocument {
+  id: number
+  siteId: number
+  kind: string
+  at: string
+  by: string | null
 }
 
 /** A customer called and not reached: the last time (UTC), by whom, how often in all. */

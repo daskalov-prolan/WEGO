@@ -32,6 +32,15 @@ const WAITING_COLOUR = '#5b6f77'
 
 /** "2026-11-19" -> "Do 19.11." */
 const shortDate = (iso: string) => formatDate(iso).slice(0, -4)
+/** "2026-12-03T14:05:00Z" -> "2026-12-03" (the local day). */
+const dayOf = (iso: string) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** The link of a document of the visit: "Protokoll", "Bestätigung". */
+const docLabel = (kind: string) => (kind.startsWith('Bestätigung') ? 'Bestätigung' : kind === 'Besichtigungsprotokoll' ? 'Protokoll' : kind)
+
 /** "09:00:00" -> "09:00" */
 const hm = (time: string | null) => time?.slice(0, 5) ?? ''
 
@@ -218,6 +227,10 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
     }
     const done = appointments.filter((a) => a.date < today)
     const ahead = appointments.filter((a) => a.date >= today)
+    // The documents of the last visit sent (a visit sent again: its newest ones), one of each kind.
+    const visitDocs = (offers.documents ?? [])
+      .filter((doc) => doc.siteId === site.id)
+      .filter((doc, index, list) => list.findIndex((other) => other.kind === doc.kind) === index)
     return (
       <article
         key={site.id}
@@ -259,6 +272,22 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
             </li>
           ))}
         </ul>
+        {/* The visit sent from the tablet: its documents open straight from here, not by way of the site. */}
+        {visitDocs.length > 0 && (
+          <div className="offer-docs">
+            <span>
+              📄 <b>Besichtigung übertragen</b> {shortDate(dayOf(visitDocs[0].at))}
+              {visitDocs[0].by ? ` · ${visitDocs[0].by}` : ''}
+            </span>
+            <span className="offer-docs-links">
+              {visitDocs.map((doc) => (
+                <a key={doc.id} href={`/api/sites/documents/${doc.id}`} target="_blank" rel="noreferrer">
+                  {docLabel(doc.kind)}
+                </a>
+              ))}
+            </span>
+          </div>
+        )}
         {/* The appointments ahead: a click moves one. */}
         {ahead.map(({ activity, date, entries }) => (
           <button

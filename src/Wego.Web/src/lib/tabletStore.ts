@@ -1,10 +1,10 @@
-import { api } from '../api/client'
+import { api, ApiError, messageOf } from '../api/client'
 import type { Protocol } from './visitProtocol'
 
 /**
  * What the tablet keeps for itself, in the browser (IndexedDB): the protocols of visits while they are made, and
- * the PDFs to send. Without internet at the customer everything stays here; once the tablet is online the PDFs go
- * to their site by themselves. Without IndexedDB (e.g. in tests) it is kept in memory only.
+ * the PDFs to send. Without internet at the customer everything stays here; once the tablet is online the visitor
+ * is asked to send them (see OutboxPrompt). Without IndexedDB (e.g. in tests) it is kept in memory only.
  */
 
 /** A PDF waiting to be sent to its site. */
@@ -96,44 +96,57 @@ export const allDrafts = () => all<Protocol>(DRAFTS)
 
 export const outbox = () => all<OutboxItem>(OUTBOX)
 
-/** Puts PDFs into the outbox and tries to send them at once. */
+/**
+ * Puts PDFs into the outbox. They are not sent by themselves: the visitor is asked (at once when the tablet is
+ * online, else the next time it is, see OutboxPrompt) and told whether it worked.
+ */
 export async function enqueue(items: OutboxItem[]) {
   for (const item of items) await put(OUTBOX, item)
   window.dispatchEvent(new Event(OUTBOX_EVENT))
-  void flushOutbox()
 }
 
-let flushing: Promise<number> | null = null
+/** What a sending came to: what went, what still waits, and why it stopped (null when all went). */
+export interface Sent {
+  sent: OutboxItem[]
+  left: OutboxItem[]
+  error: string | null
+}
 
-/** Sends what waits, one by one; what fails (no internet, signed out) waits for the next time. Returns how many are left. */
-export function flushOutbox(): Promise<number> {
-  flushing ??= (async () => {
+let sending: Promise<Sent> | null = null
+
+/** Sends what waits, one by one; what fails (no internet, signed out) waits for the next time. */
+export function sendOutbox(): Promise<Sent> {
+  sending ??= (async () => {
+    const sent: OutboxItem[] = []
+    let error: string | null = null
     try {
       for (const item of await outbox()) {
         try {
           await api.uploadDocument(item.siteId, { kind: item.kind, fileName: item.fileName, contentBase64: item.base64, clientKey: item.key, data: item.data })
           await remove(OUTBOX, item.key)
+          sent.push(item)
           window.dispatchEvent(new Event(OUTBOX_EVENT))
-        } catch {
+        } catch (e) {
           // Offline or signed out: it stays and goes the next time.
+          error = e instanceof ApiError && e.status === 401 ? 'Bitte neu anmelden.' : e instanceof ApiError ? messageOf(e) : 'Keine Verbindung zum Server.'
           break
         }
       }
-      return (await outbox()).length
+      return { sent, left: await outbox(), error }
     } finally {
-      flushing = null
+      sending = null
     }
   })()
-  return flushing
+  return sending
 }
 
-/** Sends what waits now, whenever the tablet comes online, and every minute while the app is open. */
-export function startOutbox() {
-  void flushOutbox()
-  window.addEventListener('online', () => void flushOutbox())
-  window.setInterval(() => {
-    if (navigator.onLine) void flushOutbox()
-  }, 60_000)
+/** Sends what waits; returns how many are left. */
+export const flushOutbox = () => sendOutbox().then((result) => result.left.length)
+
+/** "Familie Muster und Herr Ruthe": the customers of the visits among these documents, each once. */
+export function visitNames(items: OutboxItem[]): string {
+  const names = [...new Set(items.map((item) => item.siteName))]
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} und ${names.at(-1)}`
 }
 
 /** A blob as base64, without the "data:...;base64," in front. */

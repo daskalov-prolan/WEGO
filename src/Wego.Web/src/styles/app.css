@@ -3518,6 +3518,43 @@ html.plan-full .shell-nav {
   margin: 2px 0;
 }
 
+/* The visit sent from the tablet: its documents to open straight from the card (large enough to tap). */
+.offer-docs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin: 4px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #e7f2f5;
+  color: #08394a;
+  font-size: 12px;
+}
+
+.offer-docs-links {
+  display: flex;
+  gap: 6px;
+}
+
+.offer-docs-links a {
+  /* Tapped with a finger on the smart board: at least 32 px high. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #0f6378;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.offer-docs-links a:hover {
+  background: #0b4d5e;
+}
+
 /* The planning of visits: each customer a card. */
 .visit-customer {
   border: 1px solid #d9e3e6;
