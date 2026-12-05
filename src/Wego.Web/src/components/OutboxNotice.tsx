@@ -1,10 +1,11 @@
 import { Alert, Button, Group, Text } from '@mantine/core'
 import { useEffect, useState } from 'react'
-import { flushOutbox, outbox, OUTBOX_EVENT } from '../lib/tabletStore'
+import { sendAndTell } from '../lib/sendVisits'
+import { outbox, OUTBOX_EVENT } from '../lib/tabletStore'
 
 /**
- * On the tablet: how many PDFs of finished visits still wait to be sent (no internet at the customer). They go by
- * themselves once it is online; "Jetzt senden" tries at once. Nothing shows while nothing waits.
+ * On the tablet: how many PDFs of finished visits still wait to be sent (no internet at the customer). Once it is
+ * online the visitor is asked (see OutboxPrompt); "Jetzt übertragen" sends at once. Nothing shows while nothing waits.
  */
 export function OutboxNotice() {
   const [waiting, setWaiting] = useState(0)
@@ -28,12 +29,12 @@ export function OutboxNotice() {
     <Alert color="orange" variant="light" mt="xs" p="xs" className="outbox-notice">
       <Group justify="space-between" gap="xs" wrap="wrap">
         <Text size="sm">
-          {waiting === 1 ? '1 Dokument einer Besichtigung wartet' : `${waiting} Dokumente von Besichtigungen warten`} auf Internet und
-          {waiting === 1 ? ' wird' : ' werden'} dann von selbst gesendet.
+          {waiting === 1 ? '1 Dokument einer Besichtigung ist' : `${waiting} Dokumente von Besichtigungen sind`} noch nicht übertragen.
+          Mit Internet wird gefragt, ob {waiting === 1 ? 'es' : 'sie'} übertragen werden {waiting === 1 ? 'soll' : 'sollen'}.
         </Text>
         <Button size="compact-sm" variant="light" color="orange" loading={busy}
-          onClick={() => { setBusy(true); void flushOutbox().then((left) => setWaiting(left)).finally(() => setBusy(false)) }}>
-          Jetzt senden
+          onClick={() => { setBusy(true); void sendAndTell().then((result) => setWaiting(result.left.length)).finally(() => setBusy(false)) }}>
+          Jetzt übertragen
         </Button>
       </Group>
     </Alert>

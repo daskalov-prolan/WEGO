@@ -481,6 +481,28 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
     }
 
     [Fact]
+    public async Task The_overview_of_the_offers_carries_the_documents_of_the_visits_to_open_from_the_card()
+    {
+        var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
+        var visitorId = await CreateEmployeeAsync(g, "Karte Besichtiger", "card.visitor", "card-v-pw-1");
+        var visitor = await LoginAsync("card.visitor", "card-v-pw-1");
+        var siteId = await CreateSiteAsync(g, "Karte-Kunde");
+        await g.PutAsJsonAsync($"/api/plan/{visitorId}/{Year}-07-17", new object[]
+            { new { type = "Baustelle", siteId, activity = "Besichtigung", startTime = "10:00", endTime = "11:00" } });
+        var pdf = Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("%PDF-1.4"));
+        foreach (var (kind, key) in new[] { ("Besichtigungsprotokoll", "card-1"), ("Bestätigung Besichtigung", "card-2"), ("Rechnung", "card-3") })
+            Assert.Equal(HttpStatusCode.Created, (await visitor.PostAsJsonAsync($"/api/sites/{siteId}/documents",
+                new { kind, fileName = "d.pdf", contentBase64 = pdf, clientKey = key })).StatusCode);
+
+        // The protocol and the confirmation, not other documents; who sent them.
+        var offers = await g.GetFromJsonAsync<JsonElement>("/api/offers");
+        var docs = offers.GetProperty("documents").EnumerateArray().Where(d => d.GetProperty("siteId").GetInt32() == siteId).ToList();
+        Assert.Equal(new[] { "Besichtigungsprotokoll", "Bestätigung Besichtigung" },
+            docs.Select(d => d.GetProperty("kind").GetString()!).Order().ToArray());
+        Assert.All(docs, d => Assert.Equal("Karte Besichtiger", d.GetProperty("by").GetString()));
+    }
+
+    [Fact]
     public async Task A_site_a_Planer_A_sets_done_is_shown_to_Planer_G_until_he_saw_it()
     {
         var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);

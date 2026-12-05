@@ -4,6 +4,7 @@ import { setActivities } from './lib/activities'
 import { canPlanRole } from './lib/roles'
 import type { User } from './api/types'
 import { AppShell } from './components/AppShell'
+import { OutboxPrompt } from './components/OutboxPrompt'
 import { LoginPage, NewPasswordPage } from './pages/LoginPage'
 import { MyPlanPage } from './pages/MyPlanPage'
 import { PlanPage } from './pages/PlanPage'
@@ -162,6 +163,8 @@ export default function App() {
       }}
     >
       <Suspense fallback={null}>{content}</Suspense>
+      {/* Visits finished without internet: asked to send them once the tablet is online again. */}
+      {user.doesVisits && <OutboxPrompt />}
     </AppShell>
   )
 }

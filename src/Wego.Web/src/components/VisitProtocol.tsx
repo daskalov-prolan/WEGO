@@ -5,6 +5,7 @@ import type { Entry, Site } from '../api/types'
 import { formatDateLong } from '../lib/dates'
 import { clientName, formatAddress } from '../lib/sites'
 import { enqueue, loadDraft, saveDraft, toBase64 } from '../lib/tabletStore'
+import { sendAndTell } from '../lib/sendVisits'
 import {
   CALCULATION,
   calcHours,
@@ -213,12 +214,14 @@ export function VisitProtocol({ site, entry, visitor, onClose }: Props) {
         { ...base, key: `${finished.key}|bestaetigung|${finished.finishedAt}`, kind: CONFIRMATION.title,
           fileName: documentFileName(CONFIRMATION.title, finished), base64: await toBase64(confirmation) },
       ])
-      notifications.show({
-        color: 'green',
-        message: navigator.onLine
-          ? 'Besichtigung abgeschlossen. Die beiden PDFs werden zur Baustelle gesendet.'
-          : 'Besichtigung abgeschlossen. Die PDFs werden gesendet, sobald das Tablet Internet hat.',
-      })
+      // With internet it goes at once, and the visitor is told whether it arrived; without, he is asked the next time
+      // the tablet is online (see OutboxPrompt).
+      if (navigator.onLine) void sendAndTell()
+      else
+        notifications.show({
+          color: 'green',
+          message: 'Besichtigung abgeschlossen. Sobald das Tablet wieder Internet hat, wird gefragt, ob sie übertragen werden soll.',
+        })
     } catch (e) {
       setError(`Die PDFs konnten nicht erstellt werden: ${e instanceof Error ? e.message : String(e)}`)
     } finally {

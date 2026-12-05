@@ -14,9 +14,12 @@ const wego: MantineColorsTuple = [
   '#08394a',
 ]
 
-// The signal red of the WEGO logo, the one red of the whole app: every shade is the same, so that no other red
-// appears (also where Mantine's own red is asked for).
-const wegoRed: MantineColorsTuple = Array(10).fill('#d71f27') as unknown as MantineColorsTuple
+// The signal red of the WEGO logo, the one red of the whole app: every shade from 3 on is the same, so that no other
+// red appears (also where Mantine's own red is asked for). Shades 0 to 2 are light tints of it: Mantine takes them
+// as the background of light buttons and notes (variant "light": shade 1, hovered 2) - in full red the red writing
+// on them could not be read.
+const WEGO_RED = '#d71f27'
+const wegoRed: MantineColorsTuple = ['#fdf1f1', '#fbe9e9', '#f8dcdd', ...Array(7).fill(WEGO_RED)] as unknown as MantineColorsTuple
 
 export const theme = createTheme({
   primaryColor: 'wego',
