@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Entry } from '../api/types'
+import type { Entry, PlanEmployee, Site } from '../api/types'
+import { emptySite } from './sites'
 import { pasteChanges, type Clip } from './clipboard'
 
 const vacation: Entry = {
@@ -44,6 +45,20 @@ describe('pasteChanges', () => {
     expect(changes.map((change) => `${change.employeeId} ${change.date} ${change.entries[0].siteId}`)).toEqual([
       '4 2026-11-23 7', '4 2026-11-24 7', '4 2026-11-25 8',
       '5 2026-11-23 7', '5 2026-11-24 7', '5 2026-11-25 8',
+    ])
+  })
+
+  it('keeps an appointment not confirmed yet without an activity when it is cut and pasted on another day', () => {
+    // A planner, who would get the Besichtigung as the activity of the offer phase.
+    const planner = { id: 3, name: 'Marina', mainActivity: null, additionalActivities: [], isPlaner: true, isCraftsman: false } as unknown as PlanEmployee
+    const tentative = { ...emptySite, id: 9, name: '? Lichtfuß', status: 'Angebot', isTentative: true, tasks: [] } as Site
+    const appointment: Entry = { ...vacation, id: 5, type: 'Baustelle', siteId: 9, siteName: '? Lichtfuß', activity: null, startTime: '10:00:00', endTime: '11:00:00' }
+    const changes = pasteChanges({ label: '', cut: true, entries: [appointment] }, [{ employeeId: 3, date: '2026-11-12' }],
+      (_, date) => (date === appointment.date ? [appointment] : []), [planner], new Map([[9, tentative]]))
+    // Out of its day, in the new one: still the appointment, without an activity, at its time.
+    expect(changes.find((change) => change.date === '2026-11-09')!.entries).toEqual([])
+    expect(changes.find((change) => change.date === '2026-11-12')!.entries).toEqual([
+      expect.objectContaining({ siteId: 9, activity: null, startTime: '10:00:00', endTime: '11:00:00' }),
     ])
   })
 })

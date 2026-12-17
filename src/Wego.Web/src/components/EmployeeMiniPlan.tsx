@@ -3,7 +3,7 @@ import { notifications } from '@mantine/notifications'
 import { Fragment, useState } from 'react'
 import { api, messageOf } from '../api/client'
 import type { Activity, Entry, Site } from '../api/types'
-import { allowedActivities, defaultActivity, entryName, isOpen } from '../lib/activities'
+import { allowedActivities, defaultActivity, entryName, isOpen, staysWithoutActivity } from '../lib/activities'
 import { addDays, formatDate, isoWeek, todayIso, weekOf } from '../lib/dates'
 import { moveChanges, staysPut, type DayChange, type DragItem } from '../lib/dragPlan'
 import { useDayStrip, workdaysOf } from '../lib/useDayStrip'
@@ -102,8 +102,10 @@ export function EmployeeMiniPlan({ employeeId, canEdit, activityFilter = NO_FILT
     if (!employee || item.kind !== 'entry') return
     const { entry } = item
     // The activity stays if it fits the site, else the employee's own one there.
-    const activity =
-      entry.activity && (entry.siteId === site.id || allowedActivities(employee, site.status).includes(entry.activity))
+    // An appointment not confirmed yet (or a day reserved) stays one: without an activity.
+    const activity = staysWithoutActivity(entry, site)
+      ? null
+      : entry.activity && (entry.siteId === site.id || allowedActivities(employee, site.status).includes(entry.activity))
         ? entry.activity
         : defaultActivity(employee, site.status)
     const changes = moveChanges(entry, { employeeId, date, siteId: site.id, activity }, entriesOf)

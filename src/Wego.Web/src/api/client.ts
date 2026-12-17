@@ -139,7 +139,10 @@ export const api = {
   offers: () => request<Offers>('GET', '/api/offers'),
   /** Plans the step (in its order; planned again, it moves) and gives the offers anew. */
   planOfferStep: (siteId: number, input: StepInput) => request<Offers>('POST', `/api/offers/${siteId}/steps`, input),
-  acceptOffer: (siteId: number, plannedStart: string) => request<Offers>('POST', `/api/offers/${siteId}/accept`, { plannedStart }),
+  /** The customer says yes; without a start it waits among the unscheduled until fixStart. */
+  acceptOffer: (siteId: number, plannedStart: string | null, note: string | null) =>
+    request<Offers>('POST', `/api/offers/${siteId}/accept`, { plannedStart, note }),
+  fixStart: (siteId: number, plannedStart: string) => request<Offers>('POST', `/api/offers/${siteId}/start`, { plannedStart }),
   declineOffer: (siteId: number, reason: string, note: string | null) =>
     request<Offers>('POST', `/api/offers/${siteId}/decline`, { reason, note }),
   /** A customer who said no goes on after all: back into the offer phase. */

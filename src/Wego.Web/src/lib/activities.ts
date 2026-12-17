@@ -329,6 +329,15 @@ export function defaultActivity(employee: Skilled, status?: SiteStatus): Activit
   return employee.mainActivity && allowed.includes(employee.mainActivity) ? employee.mainActivity : (allowed[0] ?? null)
 }
 
+/**
+ * An entry moved or pasted that stays without an activity: on an appointment not confirmed yet ("?") there is none,
+ * and an entry without one (that appointment, or a day reserved for an offer) keeps it so on its own site. Otherwise
+ * it would come out as the employee's own activity there, e.g. a Besichtigung.
+ */
+export function staysWithoutActivity(entry: { activity: Activity | null; siteId: number | null }, site?: { id: number; isTentative?: boolean }): boolean {
+  return site !== undefined && (site.isTentative === true || (entry.activity === null && entry.siteId === site.id))
+}
+
 /** The name of an appointment not confirmed yet starts with "? " (see the server). Null: none. */
 export function tentativeName(name: string): string | null {
   return name.startsWith('? ') ? name.slice(2) : null

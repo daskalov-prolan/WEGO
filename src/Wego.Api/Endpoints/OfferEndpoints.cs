@@ -124,7 +124,14 @@ public static class OfferEndpoints
     /// </summary>
     public record OffersDto(IReadOnlyList<SiteEndpoints.SiteDto> Sites, IReadOnlyList<StepDto> Steps,
         IReadOnlyList<string> StepActivities, IReadOnlyList<DecidedDto> Decided, IReadOnlyList<CallDto> Calls,
-        IReadOnlyList<DeclineReportDto> Reports, IReadOnlyList<VisitDocumentDto> Documents);
+        IReadOnlyList<DeclineReportDto> Reports, IReadOnlyList<VisitDocumentDto> Documents,
+        IReadOnlyList<UnscheduledDto> Unscheduled);
+
+    /// <summary>
+    /// A site ordered but without a Baubeginn yet: in the construction phase, its start still to be fixed.
+    /// <paramref name="AcceptedAt"/>: when the customer said yes (UTC); <paramref name="Note"/>: what he wishes for the start.
+    /// </summary>
+    public record UnscheduledDto(SiteEndpoints.SiteDto Site, DateTime? AcceptedAt, string? Note);
 
     /// <summary>
     /// A document of a visit sent from the tablet (the protocol, the confirmation signed by the customer): shown on the
@@ -147,7 +154,9 @@ public static class OfferEndpoints
     /// </summary>
     public record StepInput(string Activity, int[] EmployeeIds, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime,
         bool Another = false, DateOnly? From = null);
-    public record AcceptInput(DateOnly PlannedStart);
+    /// <summary>Without <paramref name="PlannedStart"/>: ordered, the start is fixed later (see UnscheduledDto).</summary>
+    public record AcceptInput(DateOnly? PlannedStart, string? Note = null);
+    public record StartInput(DateOnly PlannedStart);
     public record DeclineInput(string Reason, string? Note);
     public record ReopenInput(string? Note);
 
@@ -170,21 +179,38 @@ public static class OfferEndpoints
             return Results.Ok(await LoadAsync(db));
         });
 
-        // The customer says yes: the construction phase with its start, its activities come along.
+        // The customer says yes: the construction phase, its activities come along; the start may be fixed later.
         group.MapPost("/{siteId:int}/accept", async (int siteId, AcceptInput input, ClaimsPrincipal user, WegoDbContext db) =>
         {
             var site = await db.Sites.Include(s => s.Tasks).FirstOrDefaultAsync(s => s.Id == siteId);
             if (site is null) return Results.NotFound();
             if (!IsOffer(site)) return ApiErrors.BadRequest("Die Baustelle ist nicht (mehr) im Angebot.");
+            var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
+            if (note?.Length > 500) return ApiErrors.BadRequest("Die Bemerkung darf höchstens 500 Zeichen lang sein.");
             var before = SiteEndpoints.ToDto(site);
             site.PlannedStart = input.PlannedStart;
-            if (site.PlannedEnd < site.PlannedStart) site.PlannedEnd = null;
-            ChangeStatus(db, user, site, SiteStatus.Bauphase);
+            if (site.PlannedStart is null || site.PlannedEnd < site.PlannedStart) site.PlannedEnd = null;
+            ChangeStatus(db, user, site, SiteStatus.Bauphase, note);
             site.GenerateTasks(await db.Activities.ToListAsync());
             site.DeclineReason = null;
             site.DeclineNote = null;
             site.DeclineStep = null;
             ChangeLog.Add(db, user, ChangeArea.Baustelle, "Zusage", siteId, before, SiteEndpoints.ToDto(site));
+            await db.SaveChangesAsync();
+            return Results.Ok(await LoadAsync(db));
+        });
+
+        // The start of a site ordered without one is fixed: it leaves the list of those still to schedule.
+        group.MapPost("/{siteId:int}/start", async (int siteId, StartInput input, ClaimsPrincipal user, WegoDbContext db) =>
+        {
+            var site = await db.Sites.Include(s => s.Tasks).FirstOrDefaultAsync(s => s.Id == siteId);
+            if (site is null) return Results.NotFound();
+            if (site.Status != SiteStatus.Bauphase || site.IsService || site.PlannedStart is not null)
+                return ApiErrors.BadRequest("Die Baustelle wartet nicht (mehr) auf einen Baubeginn, bitte die Seite neu laden.");
+            var before = SiteEndpoints.ToDto(site);
+            site.PlannedStart = input.PlannedStart;
+            if (site.PlannedEnd < site.PlannedStart) site.PlannedEnd = null;
+            ChangeLog.Add(db, user, ChangeArea.Baustelle, "Baubeginn festgelegt", siteId, before, SiteEndpoints.ToDto(site));
             await db.SaveChangesAsync();
             return Results.Ok(await LoadAsync(db));
         });
@@ -405,8 +431,16 @@ public static class OfferEndpoints
             .Select(d => new VisitDocumentDto(d.Id, d.SiteId, d.Kind, d.CreatedAt, d.CreatedBy))
             .ToListAsync();
 
+        // Ordered, the start still open: who said yes longest ago on top.
+        var open = await db.Sites.AsNoTracking().Include(s => s.Tasks).Include(s => s.StatusChanges)
+            .Where(s => s.Status == SiteStatus.Bauphase && s.PlannedStart == null && !s.IsService).ToListAsync();
+        var unscheduled = open
+            .Select(s => (Site: s, Yes: s.StatusChanges.Where(c => c.To == SiteStatus.Bauphase).MaxBy(c => (c.ChangedAt, c.Id))))
+            .OrderBy(x => x.Yes?.ChangedAt ?? DateTime.MinValue).ThenBy(x => x.Site.Name)
+            .Select(x => new UnscheduledDto(SiteEndpoints.ToDto(x.Site), x.Yes?.ChangedAt, x.Yes?.Note)).ToList();
+
         return new OffersDto(sites.Select(SiteEndpoints.ToDto).ToList(),
             entries.Select(e => new StepDto(e.SiteId!.Value, e.Activity!, e.Id, e.EmployeeId, e.Employee.Name, e.Date, e.StartTime, e.EndTime)).ToList(),
-            steps, decided, await CallsAsync(db, ids), sites.Select(ReportOf).OfType<DeclineReportDto>().ToList(), documents);
+            steps, decided, await CallsAsync(db, ids), sites.Select(ReportOf).OfType<DeclineReportDto>().ToList(), documents, unscheduled);
     }
 }

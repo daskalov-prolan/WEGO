@@ -1,7 +1,7 @@
 import { notifications } from '@mantine/notifications'
 import { useSyncExternalStore } from 'react'
 import type { CalendarNote, Entry, PlanEmployee, Site } from '../api/types'
-import { allowedActivities, defaultActivity, entryName, isOpen } from './activities'
+import { allowedActivities, defaultActivity, entryName, isOpen, staysWithoutActivity } from './activities'
 import { addDays } from './dates'
 import type { DayChange } from './dragPlan'
 import { toInput } from './ui'
@@ -125,7 +125,8 @@ export function pasteChanges(
     change.entries.push({
       ...toInput(entry),
       siteId,
-      activity: fits ? entry.activity : employee ? defaultActivity(employee, status) : entry.activity,
+      // An appointment not confirmed yet (or a day reserved) stays one: without an activity.
+      activity: staysWithoutActivity(entry, site) ? null : fits ? entry.activity : employee ? defaultActivity(employee, status) : entry.activity,
     })
   }
   return [...days.values()]

@@ -36,6 +36,7 @@ import type { DoneReport, MeetingWeek, OwnBusy } from '../api/types'
 import { busyTime, clashes, meetingClashes, overlapping } from '../lib/busy'
 import { askedCalls, ConfirmationsSheet } from '../components/ServiceConfirmations'
 import { DoneReportsSheet } from '../components/DoneReports'
+import { FixStartDialog, UnscheduledSheet } from '../components/Unscheduled'
 import { Sheet } from '../components/Sheet'
 import { useLiveChanges } from '../lib/useLiveChanges'
 import { PhaseActivities, type Phase } from '../components/ActivityPicker'
@@ -50,6 +51,7 @@ import {
   isFree,
   isOpen,
   isReservation,
+  staysWithoutActivity,
   worksInPhase,
 } from '../lib/activities'
 import { DayDetails } from '../components/DayDetails'
@@ -478,6 +480,9 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
   const isPlanerG = user?.role === 'PlanerG'
   const [doneReports, setDoneReports] = useState<DoneReport[]>([])
   const [doneOpen, setDoneOpen] = useState(false)
+  // Sites ordered without a Baubeginn: their list, and the one whose start is being fixed.
+  const [unscheduledOpen, setUnscheduledOpen] = useState(false)
+  const [fixing, setFixing] = useState<Site | null>(null)
   const loadDoneReports = useCallback(() => {
     if (isPlanerG) api.doneReports().then((reports) => setDoneReports(Array.isArray(reports) ? reports : []), () => {})
   }, [isPlanerG])
@@ -525,6 +530,9 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
 
 
   const siteById = useMemo(() => new Map((plan?.sites ?? []).map((site) => [site.id, site])), [plan])
+  const unscheduled = canEdit && phase === 'Bauphase'
+    ? (plan?.sites ?? []).filter((site) => site.status === 'Bauphase' && !site.plannedStart && !site.isService).length
+    : 0
 
   // The search: the site looked for, its days in this plan (this year and phase), and its entries marked.
   const [handedFound] = useState(loadFound)
@@ -835,6 +843,8 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
     const element = scroller.current
     if (!element || typeof ResizeObserver === 'undefined') return
     const keep = () => {
+      // Leaving the page: the table is already gone when the last change of size is reported.
+      if (!scroller.current) return
       columns.current = null
       const column = document.getElementById(`col-${pinned.current}`)
       // Not while the plan glides to a day (Heute): setting the position would stop it halfway.
@@ -1409,8 +1419,10 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
         const employee = everyone.find((candidate) => candidate.id === entry.employeeId)
         if (!employee) return
         // The activity stays if it belongs to the status of the new site, else the employee's own one there.
-        const activity =
-          entry.activity && canDo(employee, entry.activity, site.status) ? entry.activity : defaultActivity(employee, site.status)
+        // An appointment not confirmed yet (or a day reserved) stays one: without an activity.
+        const activity = staysWithoutActivity(entry, site)
+          ? null
+          : entry.activity && canDo(employee, entry.activity, site.status) ? entry.activity : defaultActivity(employee, site.status)
         const changes = moveChanges(entry, { employeeId: employee.id, date, siteId: site.id, activity }, entriesOf)
         save(changes, `${employee.name} verschoben: ${site.name}, ${formatDate(date)}.`).catch(fail)
       },
@@ -1847,6 +1859,13 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
               📄 Erledigte Baustellen
             </Button>
           )}
+          {/* Ordered, the Baubeginn still open: in sight while the free weeks are planned. */}
+          {unscheduled > 0 && (
+            <Button size="sm" variant="outline" className="unscheduled-open" onClick={() => setUnscheduledOpen(true)}
+              rightSection={<span className="visit-count">{unscheduled}</span>}>
+              Beauftragt, Termin offen
+            </Button>
+          )}
           {/* Something planned while somebody is busy after his own calendar: in red, with the number. */}
           {clashList.length > 0 && (
             <Button size="sm" variant="outline" color="red" onClick={() => setClashesOpen(true)}
@@ -2197,6 +2216,17 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
         <ConfirmationsSheet declined={declinedCalls} onClose={() => setConfirmationsOpen(false)}
           onChanged={() => api.plan(year).then(setPlan, fail)}
           onGo={(entry) => { setConfirmationsOpen(false); jump(entry.date) }} />
+      )}
+      {unscheduledOpen && (
+        <UnscheduledSheet onClose={() => setUnscheduledOpen(false)} onFix={(site) => { setUnscheduledOpen(false); setFixing(site) }} />
+      )}
+      {fixing && (
+        <FixStartDialog site={fixing} onClose={() => setFixing(null)}
+          onFixed={(_, site) => {
+            setFixing(null)
+            setPlan((current) => current && { ...current, sites: current.sites.map((other) => (other.id === site.id ? site : other)) })
+            setFlowSite(site)
+          }} />
       )}
       {doneOpen && (
         <DoneReportsSheet reports={doneReports} onClose={() => setDoneOpen(false)} onChanged={loadDoneReports} />
