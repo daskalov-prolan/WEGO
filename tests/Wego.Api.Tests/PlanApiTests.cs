@@ -1860,6 +1860,34 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
     }
 
     [Fact]
+    public async Task A_customer_says_yes_without_a_start_and_waits_in_the_list_until_it_is_fixed()
+    {
+        var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
+        var site = await CreateSiteAsync(g, "Termin Offen");
+        static JsonElement? Waiting(JsonElement offers, int id) => offers.GetProperty("unscheduled").EnumerateArray()
+            .Where(u => u.GetProperty("site").GetProperty("id").GetInt32() == id).Select(u => (JsonElement?)u).SingleOrDefault();
+
+        // Still an offer: no start to fix.
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PostAsJsonAsync($"/api/offers/{site}/start", new { plannedStart = "2030-05-04" })).StatusCode);
+
+        var yes = await g.PostAsJsonAsync($"/api/offers/{site}/accept", new { plannedStart = (string?)null, note = "ab März" });
+        Assert.Equal(HttpStatusCode.OK, yes.StatusCode);
+        var offers = await yes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.DoesNotContain(offers.GetProperty("sites").EnumerateArray(), s => s.GetProperty("id").GetInt32() == site);
+        var waiting = Waiting(offers, site);
+        Assert.NotNull(waiting);
+        Assert.Equal("ab März", waiting.Value.GetProperty("note").GetString());
+        Assert.Equal("Bauphase", waiting.Value.GetProperty("site").GetProperty("status").GetString());
+
+        var fixedStart = await g.PostAsJsonAsync($"/api/offers/{site}/start", new { plannedStart = "2030-05-04" });
+        Assert.Equal(HttpStatusCode.OK, fixedStart.StatusCode);
+        Assert.Null(Waiting(await fixedStart.Content.ReadFromJsonAsync<JsonElement>(), site));
+        Assert.Equal("2030-05-04", (await g.GetFromJsonAsync<JsonElement>($"/api/sites/{site}")).GetProperty("plannedStart").GetString());
+        // Fixed once: changed from then on at the site.
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PostAsJsonAsync($"/api/offers/{site}/start", new { plannedStart = "2030-06-04" })).StatusCode);
+    }
+
+    [Fact]
     public async Task A_customer_who_said_no_is_taken_up_again_where_he_left_off()
     {
         var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);

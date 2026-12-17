@@ -6,6 +6,8 @@ import { api, messageOf } from '../api/client'
 import type { Activity, DecidedOffer, DeclineReport, Entry, Offers, OfferStep, PlanEmployee, Planner, Site, StepInput } from '../api/types'
 import { OfferSteps } from '../components/OfferSteps'
 import { ReopenDialog } from '../components/ReopenDialog'
+import { StandardFlowDialog } from '../components/StandardFlowDialog'
+import { FixStartDialog, UnscheduledSheet } from '../components/Unscheduled'
 import { Sheet } from '../components/Sheet'
 import { VisitPlanner } from '../components/VisitPlanner'
 import { useLiveChanges } from '../lib/useLiveChanges'
@@ -151,6 +153,10 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
   const { full, toggle: toggleFull } = useFullView()
   const [step, setStep] = useState<StepDraft | null>(null)
   const [accepting, setAccepting] = useState<Site | null>(null)
+  // Ordered without a Baubeginn: the one being fixed, and then its standard flow.
+  const [unscheduledOpen, setUnscheduledOpen] = useState(false)
+  const [fixing, setFixing] = useState<Site | null>(null)
+  const [flowSite, setFlowSite] = useState<Site | null>(null)
   const [declining, setDeclining] = useState<Site | null>(null)
   // A declined customer who wants to go on after all.
   const [reopening, setReopening] = useState<DecidedOffer | null>(null)
@@ -378,6 +384,7 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
     )
   }
 
+  const unscheduled = offers.unscheduled?.length ?? 0
   const accepted = offers.decided.filter((d) => d.status === 'Bauphase')
   const declined = offers.decided.filter((d) => d.status === 'Abgelehnt')
 
@@ -412,6 +419,19 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
           const info = column.activity ? activityInfo(column.activity) : null
           return (
             <section key={column.key} className="offer-column" aria-label={column.label}>
+              {/* Said yes, the Baubeginn still open: above those still waiting for the yes, until it is fixed. */}
+              {column.key === WAITING && unscheduled > 0 && (
+                <Button
+                  fullWidth
+                  variant="outline"
+                  justify="space-between"
+                  className="unscheduled-open"
+                  onClick={() => setUnscheduledOpen(true)}
+                  rightSection={<span className="visit-count">{unscheduled}</span>}
+                >
+                  Beauftragt, Termin offen
+                </Button>
+              )}
               <h3
                 style={{
                   background: info?.background ?? WAITING_COLOUR,
@@ -437,7 +457,7 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
               {accepted.map((d) => (
                 <li key={d.siteId}>
                   <Anchor href={`#/baustellen/${d.siteId}`}>{d.name}</Anchor>
-                  {d.plannedStart ? `: Baubeginn ${formatDate(d.plannedStart)}` : ''}
+                  {d.plannedStart ? `: Baubeginn ${formatDate(d.plannedStart)}` : ': Termin offen'}
                 </li>
               ))}
             </ul>
@@ -529,12 +549,30 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
         <AcceptDialog
           site={accepting}
           onClose={() => setAccepting(null)}
-          onSave={async (start) => {
-            await decide(api.acceptOffer(accepting.id, start), `${accepting.name} ist jetzt in der Bauphase, Baubeginn ${formatDate(start)}.`)
+          onSave={async (start, note) => {
+            await decide(
+              api.acceptOffer(accepting.id, start, note),
+              start ? `${accepting.name} ist jetzt in der Bauphase, Baubeginn ${formatDate(start)}.` : `${accepting.name} ist beauftragt, der Termin ist noch offen.`,
+            )
             setAccepting(null)
           }}
         />
       )}
+      {unscheduledOpen && (
+        <UnscheduledSheet onClose={() => setUnscheduledOpen(false)} onFix={(site) => { setUnscheduledOpen(false); setFixing(site) }} />
+      )}
+      {fixing && (
+        <FixStartDialog
+          site={fixing}
+          onClose={() => setFixing(null)}
+          onFixed={(next, site) => {
+            setOffers(next)
+            setFixing(null)
+            setFlowSite(site)
+          }}
+        />
+      )}
+      {flowSite && <StandardFlowDialog site={flowSite} onClose={() => setFlowSite(null)} />}
       {declining && (
         <DeclineDialog
           site={declining}
@@ -709,32 +747,37 @@ export function StepDialog({
   )
 }
 
-function AcceptDialog({ site, onClose, onSave }: { site: Site; onClose: () => void; onSave: (start: string) => Promise<void> }) {
+function AcceptDialog({ site, onClose, onSave }: { site: Site; onClose: () => void; onSave: (start: string | null, note: string | null) => Promise<void> }) {
   const [start, setStart] = useState<string | null>(site.plannedStart ?? null)
+  const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const save = () => {
+    setBusy(true)
+    onSave(start, note.trim() || null).catch((e) => {
+      setError(messageOf(e))
+      setBusy(false)
+    })
+  }
   return (
     <Sheet title={`Zusage · ${site.name}`} onClose={onClose} size="sm">
       <Stack gap="sm">
-        <DateInput label="Baubeginn" valueFormat="DD.MM.YYYY" required value={start} onChange={setStart} />
-        <Text size="xs" c="dimmed">Die Baustelle wechselt in die Bauphase und bekommt ihre Tätigkeiten. In der Statistik zählt sie als Zusage.</Text>
+        <DateInput label="Baubeginn" description="Freiwillig, er lässt sich später festlegen" placeholder="Termin noch offen" valueFormat="DD.MM.YYYY"
+          clearable value={start} onChange={setStart} />
+        <TextInput label="Wunschtermin / Bemerkung" placeholder="z. B. ab März, nach dem Urlaub" maxLength={500} value={note}
+          onChange={(e) => setNote(e.currentTarget.value)} />
+        <Text size="xs" c="dimmed">
+          {start
+            ? 'Die Baustelle wechselt in die Bauphase und bekommt ihre Tätigkeiten.'
+            : 'Die Baustelle ist beauftragt und bleibt in der Liste „Beauftragt, Termin offen“, bis der Baubeginn festgelegt ist.'}
+        </Text>
         {error && <Alert color="red" variant="light">{error}</Alert>}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Abbrechen
           </Button>
-          <Button
-            loading={busy}
-            disabled={!start}
-            onClick={() => {
-              setBusy(true)
-              onSave(start!).catch((e) => {
-                setError(messageOf(e))
-                setBusy(false)
-              })
-            }}
-          >
-            Bauphase beginnen
+          <Button loading={busy} onClick={save}>
+            {start ? 'Bauphase beginnen' : 'Beauftragt, Termin offen'}
           </Button>
         </Group>
       </Stack>

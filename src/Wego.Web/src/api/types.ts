@@ -216,6 +216,15 @@ export interface Offers {
   reports?: DeclineReport[]
   /** The documents of the visits sent from the tablet, newest first: opened straight from the card. */
   documents?: VisitDocument[]
+  /** Ordered, the Baubeginn still open: who said yes longest ago first. */
+  unscheduled?: Unscheduled[]
+}
+
+/** A site ordered without a Baubeginn; acceptedAt: UTC; note: what the customer wishes for the start. */
+export interface Unscheduled {
+  site: Site
+  acceptedAt: string | null
+  note: string | null
 }
 
 /** A document of a visit (protocol or confirmation) as it came in from the tablet; at: UTC. */

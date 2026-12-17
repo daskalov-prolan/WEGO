@@ -3518,6 +3518,33 @@ html.plan-full .shell-nav {
   margin: 2px 0;
 }
 
+/* Ordered, the Baubeginn still open: green edge, what the customer wishes for the start marked. */
+/* The list opened from above the waiting offers: never squeezed by the cards below. */
+.unscheduled-open {
+  flex-shrink: 0;
+  padding-inline: 10px;
+  background: #fff;
+}
+
+/* The same button in the toolbar of the plan: looks as in the overview, not round as its neighbours. */
+.plan-toolbar .mantine-Button-root.unscheduled-open {
+  border-radius: 8px;
+}
+
+.unscheduled-card {
+  --card-edge: #2f7d4f;
+  cursor: default;
+}
+
+.unscheduled-wish {
+  margin: 4px 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #e3f1e8;
+  color: #1d4d31;
+  font-size: 12px;
+}
+
 /* The visit sent from the tablet: its documents to open straight from the card (large enough to tap). */
 .offer-docs {
   display: flex;

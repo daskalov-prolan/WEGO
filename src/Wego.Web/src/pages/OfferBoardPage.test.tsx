@@ -130,6 +130,37 @@ describe('OfferBoardPage', () => {
     expect(screen.getByText('Geplant').closest('article')).not.toHaveTextContent('übertragen')
   })
 
+  it('takes a yes without a Baubeginn: the site waits in a list of its own until the start is fixed', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    let accepted: unknown = null
+    const ordered: Offers = {
+      ...offers,
+      sites: offers.sites.filter((s) => s.id !== 4),
+      unscheduled: [{ site: { ...site(4, 'Übergeben'), status: 'Bauphase' }, acceptedAt: '2026-11-09T08:00:00Z', note: 'ab März' }],
+    }
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/sites/planners') return new Response(JSON.stringify([{ id: 9, name: 'Marina', isMe: true }]), { status: 200 })
+      if (url.startsWith('/api/plan')) return new Response(JSON.stringify({ employees: [], planners: [], entries: [], sites: [], schoolHolidays: [] }), { status: 200 })
+      if (url.endsWith('/accept')) accepted = JSON.parse(String(init?.body))
+      return new Response(JSON.stringify(accepted ? ordered : offers), { status: 200 })
+    }))
+    renderWithProviders(<OfferBoardPage />)
+    const card = (await screen.findByText('Übergeben')).closest('article')!
+    await user.click(within(card).getByRole('button', { name: 'Zusage' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Wunschtermin / Bemerkung'), 'ab März')
+    await user.click(within(dialog).getByRole('button', { name: 'Beauftragt, Termin offen' }))
+    await waitFor(() => expect(accepted).toEqual({ plannedStart: null, note: 'ab März' }))
+    // Off the board, in the list behind the button at the top with the number.
+    await user.click(await screen.findByRole('button', { name: /Beauftragt, Termin offen\s*1/ }))
+    const list = await screen.findByRole('dialog', { name: 'Beauftragt, Termin offen' })
+    const waiting = (await within(list).findByText('Übergeben')).closest('article')!
+    expect(waiting).toHaveTextContent('seit 2 Tagen')
+    expect(waiting).toHaveTextContent('Wunsch: ab März')
+    await user.click(within(waiting).getByRole('button', { name: 'Baubeginn festlegen' }))
+    expect(await screen.findByRole('dialog', { name: 'Baubeginn festlegen · Übergeben' })).toBeInTheDocument()
+  })
+
   it('takes a customer who said no up again, with a note, from the list of the declined', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     let reopened: { url: string; body: unknown } | null = null
