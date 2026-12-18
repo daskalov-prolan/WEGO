@@ -3560,6 +3560,26 @@ html.plan-full .shell-nav {
   font-size: 12px;
 }
 
+/* The invoice of the visit written, on the card. */
+.offer-invoiced {
+  color: #0f6378;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* In the list of the invoices: written while it is open (to undo), and high time for one. */
+.visit-invoice.done {
+  opacity: 0.7;
+}
+
+.visit-invoice-written {
+  color: #0f6378;
+}
+
+.offer-meta .visit-invoice-late {
+  color: #d71f27;
+}
+
 .offer-docs-links {
   display: flex;
   gap: 6px;

@@ -8,6 +8,7 @@ import { OfferSteps } from '../components/OfferSteps'
 import { ReopenDialog } from '../components/ReopenDialog'
 import { StandardFlowDialog } from '../components/StandardFlowDialog'
 import { FixStartDialog, UnscheduledSheet } from '../components/Unscheduled'
+import { VisitInvoicesSheet } from '../components/VisitInvoices'
 import { Sheet } from '../components/Sheet'
 import { VisitPlanner } from '../components/VisitPlanner'
 import { useLiveChanges } from '../lib/useLiveChanges'
@@ -155,6 +156,8 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
   const [accepting, setAccepting] = useState<Site | null>(null)
   // Ordered without a Baubeginn: the one being fixed, and then its standard flow.
   const [unscheduledOpen, setUnscheduledOpen] = useState(false)
+  // The visits done whose invoice is still to be written.
+  const [invoicesOpen, setInvoicesOpen] = useState(false)
   const [fixing, setFixing] = useState<Site | null>(null)
   const [flowSite, setFlowSite] = useState<Site | null>(null)
   const [declining, setDeclining] = useState<Site | null>(null)
@@ -234,6 +237,7 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
     const done = appointments.filter((a) => a.date < today)
     const ahead = appointments.filter((a) => a.date >= today)
     // The documents of the last visit sent (a visit sent again: its newest ones), one of each kind.
+    const invoiced = offers.visitInvoices?.find((item) => item.site.id === site.id)
     const visitDocs = (offers.documents ?? [])
       .filter((doc) => doc.siteId === site.id)
       .filter((doc, index, list) => list.findIndex((other) => other.kind === doc.kind) === index)
@@ -292,6 +296,12 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
                 </a>
               ))}
             </span>
+          </div>
+        )}
+        {/* The invoice of the visit written: by whom and when. */}
+        {invoiced?.doneAt && (
+          <div className="offer-invoiced">
+            ✓ Rechnung Besichtigung {shortDate(dayOf(invoiced.doneAt))}{invoiced.doneBy ? ` · ${invoiced.doneBy}` : ''}
           </div>
         )}
         {/* The appointments ahead: a click moves one. */}
@@ -385,6 +395,7 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
   }
 
   const unscheduled = offers.unscheduled?.length ?? 0
+  const invoices = (offers.visitInvoices ?? []).filter((item) => !item.doneAt).length
   const accepted = offers.decided.filter((d) => d.status === 'Bauphase')
   const declined = offers.decided.filter((d) => d.status === 'Abgelehnt')
 
@@ -394,6 +405,13 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
       <Group justify="space-between" gap="sm" className="offer-intro" ref={followIntro}>
         {head ?? <span />}
         <Group gap="sm">
+          {/* Visits done, their invoice still to write: in sight at the top until it is written. */}
+          {invoices > 0 && (
+            <Button variant="outline" className="unscheduled-open" onClick={() => setInvoicesOpen(true)}
+              rightSection={<span className="visit-count">{invoices}</span>}>
+              Rechnungen Besichtigung
+            </Button>
+          )}
           <Button variant="light" onClick={() => setVisiting(true)}>Besichtigungen planen</Button>
           <Button onClick={() => setCreating(true)}>+ Neue Anfrage</Button>
           <FullViewButton full={full} onToggle={toggleFull} what="die Übersicht" />
@@ -557,6 +575,9 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
             setAccepting(null)
           }}
         />
+      )}
+      {invoicesOpen && (
+        <VisitInvoicesSheet offers={offers} planners={planners} onClose={() => setInvoicesOpen(false)} onChanged={setOffers} />
       )}
       {unscheduledOpen && (
         <UnscheduledSheet onClose={() => setUnscheduledOpen(false)} onFix={(site) => { setUnscheduledOpen(false); setFixing(site) }} />

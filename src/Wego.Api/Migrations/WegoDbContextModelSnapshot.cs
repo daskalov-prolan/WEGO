@@ -679,6 +679,13 @@ namespace Wego.Api.Migrations
                     b.Property<DateOnly?>("VisitCancelledOn")
                         .HasColumnType("date");
 
+                    b.Property<DateTime?>("VisitInvoicedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VisitInvoicedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Name");
