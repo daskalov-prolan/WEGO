@@ -142,6 +142,8 @@ export const api = {
   /** The customer says yes; without a start it waits among the unscheduled until fixStart. */
   acceptOffer: (siteId: number, plannedStart: string | null, note: string | null) =>
     request<Offers>('POST', `/api/offers/${siteId}/accept`, { plannedStart, note }),
+  /** The invoice of the visit written (or, by mistake, not yet). */
+  visitInvoice: (siteId: number, done: boolean) => request<Offers>('POST', `/api/offers/${siteId}/visit-invoice`, { done }),
   fixStart: (siteId: number, plannedStart: string) => request<Offers>('POST', `/api/offers/${siteId}/start`, { plannedStart }),
   declineOffer: (siteId: number, reason: string, note: string | null) =>
     request<Offers>('POST', `/api/offers/${siteId}/decline`, { reason, note }),

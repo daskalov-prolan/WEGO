@@ -125,7 +125,20 @@ public static class OfferEndpoints
     public record OffersDto(IReadOnlyList<SiteEndpoints.SiteDto> Sites, IReadOnlyList<StepDto> Steps,
         IReadOnlyList<string> StepActivities, IReadOnlyList<DecidedDto> Decided, IReadOnlyList<CallDto> Calls,
         IReadOnlyList<DeclineReportDto> Reports, IReadOnlyList<VisitDocumentDto> Documents,
-        IReadOnlyList<UnscheduledDto> Unscheduled);
+        IReadOnlyList<UnscheduledDto> Unscheduled, IReadOnlyList<VisitInvoiceDto> VisitInvoices);
+
+    /// <summary>
+    /// A visit done whose invoice is to be written (or was: <paramref name="DoneAt"/>, kept for the card of an enquiry
+    /// still in the overview). <paramref name="Visitors"/>: who visited; <paramref name="ConfirmationId"/>: the
+    /// confirmation signed by the customer, sent from the tablet, that goes with the invoice.
+    /// </summary>
+    public record VisitInvoiceDto(SiteEndpoints.SiteDto Site, DateOnly VisitDate, IReadOnlyList<string> Visitors,
+        int? ConfirmationId, DateTime? DoneAt, string? DoneBy);
+
+    /// <summary>Visits before this day are not listed: invoiced the old way.</summary>
+    public static readonly DateOnly VisitInvoicesFrom = new(2026, 12, 1);
+
+    public record VisitInvoiceInput(bool Done);
 
     /// <summary>
     /// A site ordered but without a Baubeginn yet: in the construction phase, its start still to be fixed.
@@ -211,6 +224,20 @@ public static class OfferEndpoints
             site.PlannedStart = input.PlannedStart;
             if (site.PlannedEnd < site.PlannedStart) site.PlannedEnd = null;
             ChangeLog.Add(db, user, ChangeArea.Baustelle, "Baubeginn festgelegt", siteId, before, SiteEndpoints.ToDto(site));
+            await db.SaveChangesAsync();
+            return Results.Ok(await LoadAsync(db));
+        });
+
+        // The invoice of the visit written (or, by mistake, not yet): any planner; the site leaves the list.
+        group.MapPost("/{siteId:int}/visit-invoice", async (int siteId, VisitInvoiceInput input, ClaimsPrincipal user, WegoDbContext db) =>
+        {
+            var site = await db.Sites.FirstOrDefaultAsync(s => s.Id == siteId);
+            if (site is null) return Results.NotFound();
+            var before = new { site.VisitInvoicedAt, site.VisitInvoicedBy };
+            site.VisitInvoicedAt = input.Done ? DateTime.UtcNow : null;
+            site.VisitInvoicedBy = input.Done ? (await db.Employees.FindAsync(user.EmployeeId()))?.Name ?? user.Identity?.Name : null;
+            ChangeLog.Add(db, user, ChangeArea.Baustelle, input.Done ? "Rechnung Besichtigung geschrieben" : "Rechnung Besichtigung wieder offen",
+                siteId, before, new { site.VisitInvoicedAt, site.VisitInvoicedBy });
             await db.SaveChangesAsync();
             return Results.Ok(await LoadAsync(db));
         });
@@ -400,6 +427,40 @@ public static class OfferEndpoints
         await db.Activities.Where(a => a.Phase == SiteStatus.Angebot && a.Key != "Anfrage")
             .OrderBy(a => a.SortOrder).Select(a => a.Key).ToListAsync();
 
+    /// <summary>
+    /// The visits done since <see cref="VisitInvoicesFrom"/> whose invoice is still to be written, the oldest first: a
+    /// visit is done when its day has passed, or today when it was sent from the tablet. Not when the customer
+    /// ordered (Bauphase or done): then there is no invoice. Also those written, of the enquiries in <paramref name="offerIds"/>.
+    /// </summary>
+    internal static async Task<List<VisitInvoiceDto>> VisitInvoicesAsync(WegoDbContext db, IReadOnlyCollection<int> offerIds)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var visits = await db.PlanEntries.AsNoTracking().Include(e => e.Employee).Include(e => e.Site).ThenInclude(s => s!.Tasks)
+            .Where(e => e.SiteId != null && e.Activity == "Besichtigung" && e.Date >= VisitInvoicesFrom && e.Date <= today
+                && !e.Site!.IsService && e.Site.Status != SiteStatus.Bauphase && e.Site.Status != SiteStatus.Abgeschlossen
+                && (e.Site.VisitInvoicedAt == null || offerIds.Contains(e.SiteId.Value)))
+            .ToListAsync();
+        var siteIds = visits.Select(e => e.SiteId!.Value).Distinct().ToList();
+        var confirmations = await db.SiteDocuments.AsNoTracking()
+            .Where(d => siteIds.Contains(d.SiteId) && d.Kind == "Bestätigung Besichtigung")
+            .Select(d => new { d.Id, d.SiteId, d.CreatedAt }).ToListAsync();
+        return visits.GroupBy(e => e.SiteId!.Value)
+            .Select(g =>
+            {
+                var day = g.Max(e => e.Date);
+                var confirmation = confirmations.Where(d => d.SiteId == g.Key).MaxBy(d => (d.CreatedAt, d.Id));
+                return (Day: day, Confirmation: confirmation, Entries: g.Where(e => e.Date == day).ToList());
+            })
+            // Today only once it was sent: before that it may still be ahead.
+            .Where(x => x.Day < today || x.Confirmation is not null)
+            .OrderBy(x => x.Day).ThenBy(x => x.Entries[0].Site!.Name)
+            .Select(x => x.Entries[0].Site! is var site
+                ? new VisitInvoiceDto(SiteEndpoints.ToDto(site), x.Day, x.Entries.Select(e => e.Employee.Name).Distinct().ToList(),
+                    x.Confirmation?.Id, site.VisitInvoicedAt, site.VisitInvoicedBy)
+                : null!)
+            .ToList();
+    }
+
     private static async Task<OffersDto> LoadAsync(WegoDbContext db)
     {
         await SiteEndpoints.StartDueSitesAsync(db);
@@ -441,6 +502,7 @@ public static class OfferEndpoints
 
         return new OffersDto(sites.Select(SiteEndpoints.ToDto).ToList(),
             entries.Select(e => new StepDto(e.SiteId!.Value, e.Activity!, e.Id, e.EmployeeId, e.Employee.Name, e.Date, e.StartTime, e.EndTime)).ToList(),
-            steps, decided, await CallsAsync(db, ids), sites.Select(ReportOf).OfType<DeclineReportDto>().ToList(), documents, unscheduled);
+            steps, decided, await CallsAsync(db, ids), sites.Select(ReportOf).OfType<DeclineReportDto>().ToList(), documents, unscheduled,
+            await VisitInvoicesAsync(db, ids));
     }
 }

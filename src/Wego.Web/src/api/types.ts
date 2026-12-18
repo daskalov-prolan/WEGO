@@ -218,6 +218,18 @@ export interface Offers {
   documents?: VisitDocument[]
   /** Ordered, the Baubeginn still open: who said yes longest ago first. */
   unscheduled?: Unscheduled[]
+  /** Visits done whose invoice is to be written (doneAt null), the oldest first; written ones only of enquiries shown. */
+  visitInvoices?: VisitInvoice[]
+}
+
+/** A visit done and its invoice: visitDate, who visited, the confirmation signed (document id); doneAt: UTC. */
+export interface VisitInvoice {
+  site: Site
+  visitDate: string
+  visitors: string[]
+  confirmationId: number | null
+  doneAt: string | null
+  doneBy: string | null
 }
 
 /** A site ordered without a Baubeginn; acceptedAt: UTC; note: what the customer wishes for the start. */

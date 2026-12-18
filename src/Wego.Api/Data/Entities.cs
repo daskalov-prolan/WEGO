@@ -301,6 +301,13 @@ public class Site
     public DateOnly? VisitCancelledOn { get; set; }
 
     /// <summary>
+    /// The invoice of the visit written: when, and by which planner. Until then the site stands in the list of
+    /// visits to invoice (see OfferEndpoints.VisitInvoicesAsync), unless the customer ordered.
+    /// </summary>
+    public DateTime? VisitInvoicedAt { get; set; }
+    public string? VisitInvoicedBy { get; set; }
+
+    /// <summary>
     /// A service call the craftsman is to confirm first (asked when it is entered): Offen until he answers in
     /// "Mein Plan", Abgelehnt when he said no; null when confirmed or never asked.
     /// </summary>

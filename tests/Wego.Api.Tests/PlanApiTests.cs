@@ -1888,6 +1888,58 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
     }
 
     [Fact]
+    public async Task A_visit_done_waits_for_its_invoice_unless_the_customer_ordered()
+    {
+        var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
+        var visitor = await CreateEmployeeAsync(g, "Rechnung Besichtiger", null, null, "PlanerA");
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        string Day(int days) => today.AddDays(days).ToString("yyyy-MM-dd");
+        var done = await CreateSiteAsync(g, "Rechnung Erledigt");
+        var ahead = await CreateSiteAsync(g, "Rechnung Später");
+        var old = await CreateSiteAsync(g, "Rechnung Alt");
+        var ordered = await CreateSiteAsync(g, "Rechnung Auftrag");
+        var declined = await CreateSiteAsync(g, "Rechnung Absage");
+        Assert.Equal(HttpStatusCode.OK, (await PlanStepAsync(g, done, "Besichtigung", visitor, Day(-1))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PlanStepAsync(g, ahead, "Besichtigung", visitor, Day(1))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PlanStepAsync(g, old, "Besichtigung", visitor, "2026-11-20")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PlanStepAsync(g, ordered, "Besichtigung", visitor, Day(-2))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PlanStepAsync(g, declined, "Besichtigung", visitor, Day(-3))).StatusCode);
+
+        static JsonElement? Of(JsonElement offers, int id) => offers.GetProperty("visitInvoices").EnumerateArray()
+            .Where(v => v.GetProperty("site").GetProperty("id").GetInt32() == id).Select(v => (JsonElement?)v).SingleOrDefault();
+        static bool Open(JsonElement offers, int id) => Of(offers, id) is { } v && v.GetProperty("doneAt").ValueKind == JsonValueKind.Null;
+
+        var offers = await g.GetFromJsonAsync<JsonElement>("/api/offers");
+        Assert.True(Open(offers, done));
+        Assert.Equal(Day(-1), Of(offers, done)!.Value.GetProperty("visitDate").GetString());
+        Assert.Equal(["Rechnung Besichtiger"], Of(offers, done)!.Value.GetProperty("visitors").EnumerateArray().Select(v => v.GetString()!).ToArray());
+        // Not before it took place, nor from before the list began.
+        Assert.Null(Of(offers, ahead));
+        Assert.Null(Of(offers, old));
+        // The oldest first.
+        var order = offers.GetProperty("visitInvoices").EnumerateArray().Select(v => v.GetProperty("site").GetProperty("id").GetInt32())
+            .Where(id => id == done || id == ordered || id == declined).ToArray();
+        Assert.Equal([declined, ordered, done], order);
+
+        // Ordered: no invoice. Declined: the visit is invoiced all the same.
+        Assert.Equal(HttpStatusCode.OK, (await g.PostAsJsonAsync($"/api/offers/{ordered}/accept", new { plannedStart = (string?)null })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await g.PostAsJsonAsync($"/api/offers/{declined}/decline", new { reason = "Anderer Anbieter beauftragt", note = (string?)null })).StatusCode);
+        offers = await g.GetFromJsonAsync<JsonElement>("/api/offers");
+        Assert.Null(Of(offers, ordered));
+        Assert.True(Open(offers, declined));
+
+        // Written: out of the list (kept for the card of the enquiry, with who), and back when it was a mistake.
+        var written = await (await g.PostAsJsonAsync($"/api/offers/{done}/visit-invoice", new { done = true })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(Open(written, done));
+        Assert.False(string.IsNullOrEmpty(Of(written, done)!.Value.GetProperty("doneBy").GetString()));
+        var again = await (await g.PostAsJsonAsync($"/api/offers/{done}/visit-invoice", new { done = false })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(Open(again, done));
+        // A declined one written leaves the list altogether.
+        var gone = await (await g.PostAsJsonAsync($"/api/offers/{declined}/visit-invoice", new { done = true })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Null(Of(gone, declined));
+    }
+
+    [Fact]
     public async Task A_customer_who_said_no_is_taken_up_again_where_he_left_off()
     {
         var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);

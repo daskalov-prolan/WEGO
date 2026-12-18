@@ -95,6 +95,7 @@ public class WegoDbContext(DbContextOptions<WegoDbContext> options) : DbContext(
             e.Property(x => x.ReportedDeclineReason).HasMaxLength(60);
             e.Property(x => x.ReportedDeclineNote).HasMaxLength(500);
             e.Property(x => x.ReportedDeclineBy).HasMaxLength(200);
+            e.Property(x => x.VisitInvoicedBy).HasMaxLength(200);
             e.Property(x => x.DeclineNote).HasMaxLength(500);
             // Not unique: one property management can order jobs at several addresses.
             e.HasIndex(x => x.Name);

@@ -161,6 +161,52 @@ describe('OfferBoardPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Baubeginn festlegen · Übergeben' })).toBeInTheDocument()
   })
 
+  it('lists the visits whose invoice is to be written until a planner says it is written', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const calls: { url: string; body: unknown }[] = []
+    const open = {
+      ...offers,
+      visitInvoices: [
+        { site: site(2, 'Besichtigt'), visitDate: '2026-11-05', visitors: ['Stefan Buder'], confirmationId: 32, doneAt: null, doneBy: null },
+        { site: { ...site(20, 'Familie Abgesagt'), status: 'Abgelehnt' as const, responsiblePlannerId: 10 }, visitDate: '2026-10-20',
+          visitors: ['Tsonyo'], confirmationId: null, doneAt: null, doneBy: null },
+      ],
+    }
+    const written = { ...open, visitInvoices: [{ ...open.visitInvoices[0], doneAt: '2026-11-11T09:00:00Z', doneBy: 'Marina' }, open.visitInvoices[1]] }
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/sites/planners')
+        return new Response(JSON.stringify([{ id: 9, name: 'Marina', isMe: true }, { id: 10, name: 'Jeannette', isMe: false }]), { status: 200 })
+      if (url.startsWith('/api/plan')) return new Response(JSON.stringify({ employees: [], planners: [], entries: [], sites: [], schoolHolidays: [] }), { status: 200 })
+      if (url.endsWith('/visit-invoice')) calls.push({ url, body: JSON.parse(String(init?.body)) })
+      const done = calls.length > 0 && (calls.at(-1)!.body as { done: boolean }).done
+      return new Response(JSON.stringify(done ? written : open), { status: 200 })
+    }))
+    renderWithProviders(<OfferBoardPage />)
+    await user.click(await screen.findByRole('button', { name: /Rechnungen Besichtigung\s*2/ }))
+    const list = await screen.findByRole('dialog', { name: 'Rechnungen Besichtigung schreiben' })
+    // The oldest first: who, when, who visited, the planner; the signed confirmation to open.
+    const cards = within(list).getAllByRole('article')
+    expect(cards.map((card) => within(card).getByRole('link', { name: /Familie|Besichtigt/ }).textContent)).toEqual(['Familie Abgesagt', 'Besichtigt'])
+    expect(cards[1]).toHaveTextContent('Besichtigung Do 05.11.2026 · Stefan Buder · seit 6 Tagen')
+    expect(cards[1]).toHaveTextContent('Planer: Marina')
+    expect(cards[0]).toHaveTextContent('Kunde hat abgesagt')
+    expect(within(cards[1]).getByRole('link', { name: /Bestätigung/ })).toHaveAttribute('href', '/api/sites/documents/32')
+    // Only the own customers.
+    await user.click(within(list).getByText('Nur meine'))
+    expect(within(list).queryByText('Familie Abgesagt')).not.toBeInTheDocument()
+
+    await user.click(within(list).getByRole('button', { name: '✓ Rechnung geschrieben' }))
+    await waitFor(() => expect(calls).toEqual([{ url: '/api/offers/2/visit-invoice', body: { done: true } }]))
+    // Still there while the list is open, to undo a click by mistake; the button at the top counts one less.
+    expect(await within(list).findByRole('button', { name: 'Rückgängig' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Rechnungen Besichtigung\s*1/ })).toBeInTheDocument()
+    // On the card: written, by whom.
+    const card = screen.getAllByText('Besichtigt').map((el) => el.closest('article')!).find((el) => el.classList.contains('offer-card') && !el.classList.contains('visit-invoice'))!
+    expect(card).toHaveTextContent('✓ Rechnung Besichtigung Mi 11.11. · Marina')
+    await user.click(within(list).getByRole('button', { name: 'Rückgängig' }))
+    await waitFor(() => expect(calls.at(-1)).toEqual({ url: '/api/offers/2/visit-invoice', body: { done: false } }))
+  })
+
   it('takes a customer who said no up again, with a note, from the list of the declined', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     let reopened: { url: string; body: unknown } | null = null
