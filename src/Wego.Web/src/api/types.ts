@@ -137,11 +137,11 @@ export interface SiteInput {
   requestedOn?: string | null
   /** What the customer would like done (Umfang), from SCOPES; left out it stays. */
   scope?: string[]
-  /** Told of the costs of the visit (VISIT_FEE): agreed or not; "Offen" (null on a site): not spoken about yet. */
+  /** Told of the costs of the visit (VISIT_FEE) and agreed; "Offen" (null on a site): not (yet). A new enquiry needs it. */
   visitFeeConsent?: VisitFeeConsent | null
 }
 
-export type VisitFeeConsent = 'Offen' | 'Zugestimmt' | 'Abgelehnt'
+export type VisitFeeConsent = 'Offen' | 'Zugestimmt'
 
 /** A planner who can be in charge of a site. */
 export interface Planner {

@@ -1,8 +1,8 @@
-import { Alert, Anchor, Button, Chip, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { Alert, Anchor, Button, Checkbox, Chip, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, messageOf } from '../api/client'
-import type { Planner, SiteInput, SiteNameSource, SiteStatus, VisitFeeConsent } from '../api/types'
+import type { Planner, SiteInput, SiteNameSource, SiteStatus } from '../api/types'
 import { siteName, VISIT_FEE } from '../lib/sites'
 
 /** How the customer is addressed (as on the server). */
@@ -20,6 +20,8 @@ interface Props {
   enquiry?: boolean
   /** A further action at the left of the buttons (e.g. "Kunde hat abgesagt" for an enquiry). */
   extra?: ReactNode
+  /** A site being created: an enquiry is taken only when the customer agreed to the costs of the visit. */
+  isNew?: boolean
 }
 
 /** A group of fields on a white card with a petrol edge and a small heading. */
@@ -33,7 +35,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The record of a construction site: client, address, and which of the two names it in the plan. */
-export function SiteForm({ title, initial, onClose, onSave, enquiry = false, extra }: Props) {
+export function SiteForm({ title, initial, onClose, onSave, enquiry = false, extra, isNew = false }: Props) {
   // Street and house number are one field; a house number kept apart before joins the street.
   const [site, setSite] = useState<SiteInput>(() => ({
     ...initial,
@@ -82,12 +84,21 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
   // The other way of naming it, offered when it would give a name.
   const switchTo: SiteNameSource = named.nameSource === 'Strasse' ? 'Auftraggeber' : 'Strasse'
 
+  // An enquiry (not a service call, nor an appointment not confirmed yet): the costs of the visit are asked, and a new
+  // one is taken only when the customer agreed.
+  const asksFee = !site.isService && !site.isTentative && (enquiry || site.status === 'Angebot')
+  const feeRequired = isNew && asksFee
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     // Opened from the day of an employee, the form is a child of that form in React: its submit stays here.
     event.stopPropagation()
     if (!named.responsiblePlannerId) {
       setError('Bitte den zuständigen Planer wählen.')
+      return
+    }
+    if (feeRequired && named.visitFeeConsent !== 'Zugestimmt') {
+      setError(`Eine Anfrage wird nur aufgenommen, wenn der Kunde den Kosten der Besichtigung (${VISIT_FEE}) zugestimmt hat.`)
       return
     }
     setBusy(true)
@@ -232,24 +243,18 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
                 </Chip.Group>
               )}
               {/* An enquiry: the customer is told what the visit costs, and whether he agreed is noted. */}
-              {!site.isService && (enquiry || site.status === 'Angebot') && (
-                <div>
-                  <Text size="sm" fw={500} mb={4}>
-                    Kunde über Kosten der Besichtigung ({VISIT_FEE}) informiert?
-                  </Text>
-                  <SegmentedControl
-                    fullWidth
-                    aria-label="Kosten der Besichtigung"
-                    className={`visit-fee-choice fee-${site.visitFeeConsent ?? 'Offen'}`}
-                    value={site.visitFeeConsent ?? 'Offen'}
-                    onChange={(value) => setSite((current) => ({ ...current, visitFeeConsent: value as VisitFeeConsent }))}
-                    data={[
-                      { value: 'Offen', label: 'Noch nicht' },
-                      { value: 'Zugestimmt', label: 'Ja, zugestimmt' },
-                      { value: 'Abgelehnt', label: 'Ja, nicht zugestimmt' },
-                    ]}
-                  />
-                </div>
+              {asksFee && (
+                <Checkbox
+                  className="visit-fee-check"
+                  label={`Kunde über die Kosten der Besichtigung (${VISIT_FEE}) informiert und einverstanden`}
+                  aria-required={feeRequired}
+                  checked={site.visitFeeConsent === 'Zugestimmt'}
+                  error={error && feeRequired && site.visitFeeConsent !== 'Zugestimmt' ? 'Ohne Zustimmung keine Anfrage' : undefined}
+                  onChange={(event) => {
+                    const agreed = event.currentTarget.checked
+                    setSite((current) => ({ ...current, visitFeeConsent: agreed ? 'Zugestimmt' : 'Offen' }))
+                  }}
+                />
               )}
               <Textarea
                 label="Beschreibung"

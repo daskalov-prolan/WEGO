@@ -400,6 +400,7 @@ export function SitesPage({ withSummary = false }: { withSummary?: boolean }) {
         <SiteForm
           title="Neue Baustelle"
           initial={emptySite}
+          isNew
           onClose={() => setCreating(false)}
           onSave={async (input) => {
             const site = await api.createSite(input)

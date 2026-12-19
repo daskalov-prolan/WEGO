@@ -37,10 +37,10 @@ public static class SiteEndpoints
     public static readonly string[] Salutations = ["Herr", "Frau", "Familie", "Firma"];
 
     /// <summary>
-    /// Whether the customer, told of the costs of the visit, agreed: "Zugestimmt", "Abgelehnt", or "Offen" (not
-    /// spoken about yet, kept as null).
+    /// Whether the customer, told of the costs of the visit, agreed: "Zugestimmt", or "Offen" (not yet, kept as
+    /// null). A new enquiry is taken only with the yes (asked in the form).
     /// </summary>
-    public static readonly string[] VisitFeeConsents = ["Offen", "Zugestimmt", "Abgelehnt"];
+    public static readonly string[] VisitFeeConsents = ["Offen", "Zugestimmt"];
 
     public record StatusRequest(SiteStatus Status);
 

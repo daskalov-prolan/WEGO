@@ -308,7 +308,7 @@ public class Site
 
     /// <summary>
     /// The customer told of the costs of the visit (see SiteEndpoints.VisitFee), noted with the enquiry:
-    /// "Zugestimmt" or "Abgelehnt"; null: not spoken about yet.
+    /// "Zugestimmt"; null: not (yet), for an enquiry taken before it was asked.
     /// </summary>
     public string? VisitFeeConsent { get; set; }
     public string? VisitInvoicedBy { get; set; }

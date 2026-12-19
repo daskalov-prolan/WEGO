@@ -268,11 +268,9 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
             {site.description && <em>{site.description}</em>}
           </div>
         )}
-        {/* The costs of the visit: agreed or not; not spoken about yet, until the visit is done. */}
+        {/* The costs of the visit agreed; an enquiry taken before they were asked: noted until the visit is done. */}
         {site.visitFeeConsent === 'Zugestimmt' ? (
           <div className="visit-fee fee-yes">✓ Besichtigung {VISIT_FEE}: zugestimmt</div>
-        ) : site.visitFeeConsent === 'Abgelehnt' ? (
-          <div className="visit-fee fee-no">✕ Besichtigungskosten nicht zugestimmt</div>
         ) : !done.some((a) => a.activity === 'Besichtigung') ? (
           <div className="visit-fee fee-open">Besichtigungskosten ({VISIT_FEE}) noch nicht besprochen</div>
         ) : null}
@@ -516,6 +514,7 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
           title="Neue Anfrage"
           initial={{ ...emptySite, status: 'Angebot', scope: [] }}
           enquiry
+          isNew
           onClose={() => setCreating(false)}
           onSave={async (input) => {
             const site = await api.createSite({ ...input, status: 'Angebot', isService: false, isTentative: false })
