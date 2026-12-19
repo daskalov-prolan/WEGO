@@ -60,6 +60,25 @@ describe('SiteForm', () => {
 })
 
 describe('SiteForm with a site kept before', () => {
+  it('notes for an enquiry whether the customer, told of the costs of the visit, agreed; a company as customer', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => {})
+    renderWithProviders(<SiteForm title="Neue Anfrage" enquiry initial={{ ...withPlanner, status: 'Angebot' }} onClose={() => {}} onSave={onSave} />)
+    await screen.findAllByLabelText(/^Auftraggeber/)
+    await user.type(input(/^Auftraggeber/), 'Bau GmbH')
+    await user.click(screen.getByRole('radio', { name: 'Firma' }))
+    expect(screen.getByText('Kunde über Kosten der Besichtigung (89,00 €) informiert?')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Noch nicht' })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: 'Ja, zugestimmt' }))
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ salutation: 'Firma', visitFeeConsent: 'Zugestimmt' }))
+    cleanup()
+    // Not for a site of the Bauphase.
+    renderWithProviders(<SiteForm title="Neue Baustelle" initial={{ ...withPlanner, status: 'Bauphase' }} onClose={() => {}} onSave={onSave} />)
+    await screen.findAllByLabelText(/^Auftraggeber/)
+    expect(screen.queryByText(/Kosten der Besichtigung/)).not.toBeInTheDocument()
+  })
+
   it('joins a separate house number into the street', async () => {
     const onSave = vi.fn(async () => {})
     renderWithProviders(

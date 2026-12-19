@@ -20,7 +20,7 @@ import { addDays, CURRENT_YEAR, formatDate, todayIso } from '../lib/dates'
 import { FullViewButton } from '../components/FullViewButton'
 import { useFullView } from '../lib/fullView'
 import { offerSteps, waitingDays } from '../lib/offerSteps'
-import { clientPhones, customerName, emptySite, formatAddress, toSiteInput } from '../lib/sites'
+import { clientPhones, customerName, emptySite, formatAddress, toSiteInput, VISIT_FEE } from '../lib/sites'
 
 /** Where an enquiry stands: its column, the step to plan next, or the appointments of the step ahead. */
 interface Stage {
@@ -268,6 +268,14 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
             {site.description && <em>{site.description}</em>}
           </div>
         )}
+        {/* The costs of the visit: agreed or not; not spoken about yet, until the visit is done. */}
+        {site.visitFeeConsent === 'Zugestimmt' ? (
+          <div className="visit-fee fee-yes">✓ Besichtigung {VISIT_FEE}: zugestimmt</div>
+        ) : site.visitFeeConsent === 'Abgelehnt' ? (
+          <div className="visit-fee fee-no">✕ Besichtigungskosten nicht zugestimmt</div>
+        ) : !done.some((a) => a.activity === 'Besichtigung') ? (
+          <div className="visit-fee fee-open">Besichtigungskosten ({VISIT_FEE}) noch nicht besprochen</div>
+        ) : null}
         <ul className="offer-history">
           {site.requestedOn && <li>Anfrage {shortDate(site.requestedOn)}</li>}
           {/* Who was there by his initials (e.g. who visited): whom to ask. */}

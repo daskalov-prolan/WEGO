@@ -1752,6 +1752,17 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
             client = "Bau GmbH", nameSource = "Auftraggeber", salutation = "Firma",
         })).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Firma", company.GetProperty("salutation").GetString());
+
+        // Told of the costs of the visit: agreed; left out when changed, it stays; "Offen" again takes it back.
+        Assert.True(company.GetProperty("visitFeeConsent").ValueKind == JsonValueKind.Null);
+        var companyId = company.GetProperty("id").GetInt32();
+        object Input(string? fee) => new { client = "Bau GmbH", nameSource = "Auftraggeber", salutation = "Firma", visitFeeConsent = fee };
+        Assert.Equal(HttpStatusCode.OK, (await g.PutAsJsonAsync($"/api/sites/{companyId}", Input("Zugestimmt"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await g.PutAsJsonAsync($"/api/sites/{companyId}", Input(null))).StatusCode);
+        Assert.Equal("Zugestimmt", (await g.GetFromJsonAsync<JsonElement>($"/api/sites/{companyId}")).GetProperty("visitFeeConsent").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await g.PutAsJsonAsync($"/api/sites/{companyId}", Input("Offen"))).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await g.GetFromJsonAsync<JsonElement>($"/api/sites/{companyId}")).GetProperty("visitFeeConsent").ValueKind);
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PutAsJsonAsync($"/api/sites/{companyId}", Input("Vielleicht"))).StatusCode);
     }
 
     [Fact]

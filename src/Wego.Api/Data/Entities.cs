@@ -305,6 +305,12 @@ public class Site
     /// visits to invoice (see OfferEndpoints.VisitInvoicesAsync), unless the customer ordered.
     /// </summary>
     public DateTime? VisitInvoicedAt { get; set; }
+
+    /// <summary>
+    /// The customer told of the costs of the visit (see SiteEndpoints.VisitFee), noted with the enquiry:
+    /// "Zugestimmt" or "Abgelehnt"; null: not spoken about yet.
+    /// </summary>
+    public string? VisitFeeConsent { get; set; }
     public string? VisitInvoicedBy { get; set; }
 
     /// <summary>

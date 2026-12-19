@@ -105,7 +105,7 @@ export type SiteNameSource = 'Auftraggeber' | 'Strasse'
 export interface SiteInput {
   /** Auftraggeber: the customer or the property management. */
   client: string | null
-  /** Anrede of the customer: Herr, Frau, Familie. */
+  /** Anrede of the customer: Herr, Frau, Familie, Firma. */
   salutation?: string | null
   /** Telephone number of the customer. */
   clientPhone: string | null
@@ -137,7 +137,11 @@ export interface SiteInput {
   requestedOn?: string | null
   /** What the customer would like done (Umfang), from SCOPES; left out it stays. */
   scope?: string[]
+  /** Told of the costs of the visit (VISIT_FEE): agreed or not; "Offen" (null on a site): not spoken about yet. */
+  visitFeeConsent?: VisitFeeConsent | null
 }
+
+export type VisitFeeConsent = 'Offen' | 'Zugestimmt' | 'Abgelehnt'
 
 /** A planner who can be in charge of a site. */
 export interface Planner {

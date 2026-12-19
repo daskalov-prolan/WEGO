@@ -2,8 +2,8 @@ import { Alert, Anchor, Button, Chip, Group, SegmentedControl, Select, SimpleGri
 import { DateInput } from '@mantine/dates'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, messageOf } from '../api/client'
-import type { Planner, SiteInput, SiteNameSource, SiteStatus } from '../api/types'
-import { siteName } from '../lib/sites'
+import type { Planner, SiteInput, SiteNameSource, SiteStatus, VisitFeeConsent } from '../api/types'
+import { siteName, VISIT_FEE } from '../lib/sites'
 
 /** How the customer is addressed (as on the server). */
 const SALUTATIONS = ['Herr', 'Frau', 'Familie', 'Firma']
@@ -230,6 +230,26 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
                     </Group>
                   </Stack>
                 </Chip.Group>
+              )}
+              {/* An enquiry: the customer is told what the visit costs, and whether he agreed is noted. */}
+              {!site.isService && (enquiry || site.status === 'Angebot') && (
+                <div>
+                  <Text size="sm" fw={500} mb={4}>
+                    Kunde über Kosten der Besichtigung ({VISIT_FEE}) informiert?
+                  </Text>
+                  <SegmentedControl
+                    fullWidth
+                    aria-label="Kosten der Besichtigung"
+                    className={`visit-fee-choice fee-${site.visitFeeConsent ?? 'Offen'}`}
+                    value={site.visitFeeConsent ?? 'Offen'}
+                    onChange={(value) => setSite((current) => ({ ...current, visitFeeConsent: value as VisitFeeConsent }))}
+                    data={[
+                      { value: 'Offen', label: 'Noch nicht' },
+                      { value: 'Zugestimmt', label: 'Ja, zugestimmt' },
+                      { value: 'Abgelehnt', label: 'Ja, nicht zugestimmt' },
+                    ]}
+                  />
+                </div>
               )}
               <Textarea
                 label="Beschreibung"

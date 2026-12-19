@@ -13,7 +13,8 @@ public static class SiteEndpoints
         string? LabelProjectNumber, string? ClientPhone, int? ResponsiblePlannerId, bool IsService, bool IsTentative,
         DateOnly? RequestedOn = null, IReadOnlyList<string>? Scope = null,
         string? DeclineReason = null, string? DeclineNote = null, string? Salutation = null, string? ClientPhone2 = null,
-        CraftsmanConfirmation? Confirmation = null, string? ConfirmationNote = null, string? ConfirmationBy = null);
+        CraftsmanConfirmation? Confirmation = null, string? ConfirmationNote = null, string? ConfirmationBy = null,
+        string? VisitFeeConsent = null);
 
     public record TaskDto(string Activity, int EstimatedDays, bool NotNeeded);
     public record TaskInput(int EstimatedDays, bool NotNeeded);
@@ -24,7 +25,7 @@ public static class SiteEndpoints
         string? LabelProjectNumber = null, string? ClientPhone = null, int? ResponsiblePlannerId = null,
         bool? IsService = null, bool? IsTentative = null, DateOnly? RequestedOn = null,
         IReadOnlyList<string>? Scope = null, string? Salutation = null, string? ClientPhone2 = null,
-        bool? NeedsConfirmation = null);
+        bool? NeedsConfirmation = null, string? VisitFeeConsent = null);
 
     /// <summary>A planner asks the craftsman (again) to confirm a service call, or fixes it without.</summary>
     public record ConfirmationRequest(bool Ask);
@@ -34,6 +35,12 @@ public static class SiteEndpoints
 
     /// <summary>How the customer is addressed (Anrede).</summary>
     public static readonly string[] Salutations = ["Herr", "Frau", "Familie", "Firma"];
+
+    /// <summary>
+    /// Whether the customer, told of the costs of the visit, agreed: "Zugestimmt", "Abgelehnt", or "Offen" (not
+    /// spoken about yet, kept as null).
+    /// </summary>
+    public static readonly string[] VisitFeeConsents = ["Offen", "Zugestimmt", "Abgelehnt"];
 
     public record StatusRequest(SiteStatus Status);
 
@@ -325,6 +332,7 @@ public static class SiteEndpoints
             target.ClientPhone ??= site.ClientPhone;
             target.ClientPhone2 ??= site.ClientPhone2;
             target.Salutation ??= site.Salutation;
+            target.VisitFeeConsent ??= site.VisitFeeConsent;
             if (target.Street is null)
             {
                 target.Street = site.Street;
@@ -418,7 +426,8 @@ public static class SiteEndpoints
         // In the order they were generated: that of the activities when the site entered the status.
         s.Tasks.OrderBy(t => t.Id).Select(t => new TaskDto(t.Activity, t.EstimatedDays, t.NotNeeded)).ToList(),
         s.LabelProjectNumber, s.ClientPhone, s.ResponsiblePlannerId, s.IsService, s.IsTentative, s.RequestedOn,
-        s.Scope, s.DeclineReason, s.DeclineNote, s.Salutation, s.ClientPhone2, s.Confirmation, s.ConfirmationNote, s.ConfirmationBy);
+        s.Scope, s.DeclineReason, s.DeclineNote, s.Salutation, s.ClientPhone2, s.Confirmation, s.ConfirmationNote, s.ConfirmationBy,
+        s.VisitFeeConsent);
 
     private static async Task<string?> PlannerError(WegoDbContext db, int? plannerId) =>
         plannerId is { } id && !await db.Employees.AnyAsync(e => e.Id == id && (e.Role == Roles.PlanerA || e.Role == Roles.PlanerG))
@@ -456,6 +465,8 @@ public static class SiteEndpoints
             return "Die Anfrage kann nicht in der Zukunft liegen.";
         if (Clean(input.Salutation) is { } salutation && !Salutations.Contains(salutation))
             return $"Unbekannte Anrede „{salutation}“.";
+        if (Clean(input.VisitFeeConsent) is { } consent && !VisitFeeConsents.Contains(consent))
+            return $"Unbekannte Angabe zu den Kosten der Besichtigung „{consent}“.";
         if (input.Scope?.FirstOrDefault(s => !OfferEndpoints.Scopes.Contains(s)) is { } unknown)
             return $"Unbekannter Umfang „{unknown}“.";
 
@@ -474,6 +485,8 @@ public static class SiteEndpoints
         site.PlannedStart = input.PlannedStart;
         site.PlannedEnd = input.PlannedEnd;
         // Left out: the scope stays as it is.
+        // Left out: it stays as it is.
+        if (Clean(input.VisitFeeConsent) is { } fee) site.VisitFeeConsent = fee == "Offen" ? null : fee;
         if (input.Scope is { } scope) site.Scope = OfferEndpoints.Scopes.Where(scope.Contains).ToList();
         // Left out: the day of the enquiry stays as it is.
         if (input.RequestedOn is { } requested) site.RequestedOn = requested;
