@@ -84,10 +84,9 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
   // The other way of naming it, offered when it would give a name.
   const switchTo: SiteNameSource = named.nameSource === 'Strasse' ? 'Auftraggeber' : 'Strasse'
 
-  // An enquiry (not a service call, nor an appointment not confirmed yet): the costs of the visit are asked, and a new
-  // one is taken only when the customer agreed.
-  const asksFee = !site.isService && !site.isTentative && (enquiry || site.status === 'Angebot')
-  const feeRequired = isNew && asksFee
+  // A new enquiry (not a service call, nor an appointment not confirmed yet) is taken only when the customer agreed to
+  // the costs of the visit; the enquiries taken before are not asked again.
+  const feeRequired = isNew && !site.isService && !site.isTentative && (enquiry || site.status === 'Angebot')
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -98,7 +97,7 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
       return
     }
     if (feeRequired && named.visitFeeConsent !== 'Zugestimmt') {
-      setError(`Eine Anfrage wird nur aufgenommen, wenn der Kunde den Kosten der Besichtigung (${VISIT_FEE}) zugestimmt hat.`)
+      setError(`Eine Anfrage wird nur aufgenommen, wenn der Kunde über die Kosten der Besichtigung (${VISIT_FEE}) aufgeklärt wurde.`)
       return
     }
     setBusy(true)
@@ -243,13 +242,13 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
                 </Chip.Group>
               )}
               {/* An enquiry: the customer is told what the visit costs, and whether he agreed is noted. */}
-              {asksFee && (
+              {feeRequired && (
                 <Checkbox
                   className="visit-fee-check"
                   label={`Kunde über die Kosten der Besichtigung (${VISIT_FEE}) informiert und einverstanden`}
                   aria-required={feeRequired}
                   checked={site.visitFeeConsent === 'Zugestimmt'}
-                  error={error && feeRequired && site.visitFeeConsent !== 'Zugestimmt' ? 'Ohne Zustimmung keine Anfrage' : undefined}
+                  error={error && feeRequired && site.visitFeeConsent !== 'Zugestimmt' ? 'Bitte Kunden über Kosten für die Besichtigung aufklären.' : undefined}
                   onChange={(event) => {
                     const agreed = event.currentTarget.checked
                     setSite((current) => ({ ...current, visitFeeConsent: agreed ? 'Zugestimmt' : 'Offen' }))

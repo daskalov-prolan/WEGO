@@ -3567,7 +3567,7 @@ html.plan-full .shell-nav {
   font-weight: 700;
 }
 
-/* The costs of the visit on the card of an enquiry: agreed, not agreed, not spoken about yet. */
+/* The costs of the visit on the card of an enquiry: agreed when it was taken. */
 .visit-fee {
   font-size: 12px;
   font-weight: 700;
@@ -3575,11 +3575,6 @@ html.plan-full .shell-nav {
 
 .visit-fee.fee-yes {
   color: #0f6378;
-}
-
-
-.visit-fee.fee-open {
-  color: #b35c00;
 }
 
 /* In the list of the invoices: written while it is open (to undo), and high time for one. */

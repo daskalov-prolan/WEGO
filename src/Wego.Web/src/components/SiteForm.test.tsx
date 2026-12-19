@@ -70,7 +70,7 @@ describe('SiteForm with a site kept before', () => {
     const fee = screen.getByRole('checkbox', { name: /Kosten der Besichtigung \(89,00 €\) informiert und einverstanden/ })
     expect(fee).not.toBeChecked()
     await user.click(screen.getByRole('button', { name: 'Speichern' }))
-    expect(screen.getByText('Eine Anfrage wird nur aufgenommen, wenn der Kunde den Kosten der Besichtigung (89,00 €) zugestimmt hat.')).toBeInTheDocument()
+    expect(screen.getByText('Eine Anfrage wird nur aufgenommen, wenn der Kunde über die Kosten der Besichtigung (89,00 €) aufgeklärt wurde.')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
     await user.click(fee)
     await user.click(screen.getByRole('button', { name: 'Speichern' }))

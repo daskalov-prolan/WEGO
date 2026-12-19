@@ -268,12 +268,8 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
             {site.description && <em>{site.description}</em>}
           </div>
         )}
-        {/* The costs of the visit agreed; an enquiry taken before they were asked: noted until the visit is done. */}
-        {site.visitFeeConsent === 'Zugestimmt' ? (
-          <div className="visit-fee fee-yes">✓ Besichtigung {VISIT_FEE}: zugestimmt</div>
-        ) : !done.some((a) => a.activity === 'Besichtigung') ? (
-          <div className="visit-fee fee-open">Besichtigungskosten ({VISIT_FEE}) noch nicht besprochen</div>
-        ) : null}
+        {/* The costs of the visit agreed when the enquiry was taken. */}
+        {site.visitFeeConsent === 'Zugestimmt' && <div className="visit-fee fee-yes">✓ Besichtigung {VISIT_FEE}: zugestimmt</div>}
         <ul className="offer-history">
           {site.requestedOn && <li>Anfrage {shortDate(site.requestedOn)}</li>}
           {/* Who was there by his initials (e.g. who visited): whom to ask. */}
