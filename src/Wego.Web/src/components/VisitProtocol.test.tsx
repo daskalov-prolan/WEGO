@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Entry, Site } from '../api/types'
 import { emptySite } from '../lib/sites'
+import { correctedAddress } from '../lib/address'
 import { loadDraft } from '../lib/tabletStore'
 import { renderWithProviders } from '../test-utils'
 import { VisitProtocol } from './VisitProtocol'
@@ -23,7 +24,11 @@ describe('VisitProtocol', () => {
 
     // The customer from the plan: the second number is the landline, the first the mobile.
     expect(await screen.findByRole('textbox', { name: 'Kunde' })).toHaveValue('Familie Muster')
-    expect(screen.getByRole('textbox', { name: 'Adresse BV' })).toHaveValue('Musterweg 1, 13125 Berlin')
+    // The address in its fields: corrected here when it was taken wrong.
+    expect(screen.getByRole('textbox', { name: 'Straße und Hausnummer' })).toHaveValue('Musterweg 1')
+    expect(screen.getByRole('textbox', { name: 'PLZ' })).toHaveValue('13125')
+    await user.clear(screen.getByRole('textbox', { name: 'Ort' }))
+    await user.type(screen.getByRole('textbox', { name: 'Ort' }), 'Panketal')
     expect(screen.getByRole('textbox', { name: 'Telefon privat' })).toHaveValue('030 222')
     expect(screen.getByRole('textbox', { name: 'Mobil' })).toHaveValue('0170 111')
 
@@ -56,6 +61,8 @@ describe('VisitProtocol', () => {
       const draft = await loadDraft('42|2026-11-26')
       expect(draft?.answers).toMatchObject({ kernbohrung: 'ja', kernbohrungAnzahl: '2', container: '15' })
       expect(draft?.calc.demWandfliesen?.hours).toBe('2,5')
+      expect(draft?.address).toBe('Musterweg 1, 13125 Panketal')
+      expect(draft && correctedAddress(draft)).toEqual({ street: 'Musterweg 1', postalCode: '13125', city: 'Panketal' })
     })
   })
 
