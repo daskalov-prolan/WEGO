@@ -33,7 +33,7 @@ public static class SiteEndpoints
     public record ConfirmationAnswer(bool Accept, string? Note = null);
 
     /// <summary>How the customer is addressed (Anrede).</summary>
-    public static readonly string[] Salutations = ["Herr", "Frau", "Familie"];
+    public static readonly string[] Salutations = ["Herr", "Frau", "Familie", "Firma"];
 
     public record StatusRequest(SiteStatus Status);
 

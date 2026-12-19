@@ -6,7 +6,7 @@ import type { Planner, SiteInput, SiteNameSource, SiteStatus } from '../api/type
 import { siteName } from '../lib/sites'
 
 /** How the customer is addressed (as on the server). */
-const SALUTATIONS = ['Herr', 'Frau', 'Familie']
+const SALUTATIONS = ['Herr', 'Frau', 'Familie', 'Firma']
 import { SCOPES } from '../lib/activities'
 import { Sheet } from './Sheet'
 

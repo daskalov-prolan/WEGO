@@ -1746,6 +1746,12 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
         {
             client = "Anrede falsch", nameSource = "Auftraggeber", salutation = "Majestät",
         })).StatusCode);
+        // A company as customer: "Firma".
+        var company = await (await g.PostAsJsonAsync("/api/sites", new
+        {
+            client = "Bau GmbH", nameSource = "Auftraggeber", salutation = "Firma",
+        })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Firma", company.GetProperty("salutation").GetString());
     }
 
     [Fact]

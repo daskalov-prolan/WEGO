@@ -4,7 +4,8 @@ import { notifications } from '@mantine/notifications'
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, api, messageOf } from '../api/client'
 import type { Absence, AbsenceType, Employee, Vacation } from '../api/types'
-import { formatDate } from '../lib/dates'
+import { formatDate, PLAN_YEARS } from '../lib/dates'
+import { YearPicker } from './YearPicker'
 
 /** "Fr 20.11." */
 const short = (iso: string) => formatDate(iso).slice(0, -4)
@@ -22,9 +23,11 @@ const empty: Draft = { employeeId: null, type: 'Urlaub', from: null, to: null, r
 
 /**
  * Urlaub and Krank, entered by Planer G only: a stretch of days for one employee (weekends and public holidays
- * leave themselves out). Below, the stretches of the year and how many days each employee has taken.
+ * leave themselves out). Below, the stretches of the year and how many days each employee has taken; the year is
+ * chosen there (at first the year of the plan).
  */
-export function AbsencesAdmin({ year }: { year: number }) {
+export function AbsencesAdmin({ year: planYear }: { year: number }) {
+  const [year, setYear] = useState(planYear)
   const [employees, setEmployees] = useState<Employee[]>([])
   const [absences, setAbsences] = useState<Absence[] | null>(null)
   const [sums, setSums] = useState<Vacation[]>([])
@@ -72,7 +75,10 @@ export function AbsencesAdmin({ year }: { year: number }) {
       })
       setDraft(empty)
       setConflict('')
-      load()
+      // Entered for another year: that year is shown, with the stretch just entered.
+      const enteredYear = Number(draft.from.slice(0, 4))
+      if (enteredYear !== year) setYear(enteredYear)
+      else load()
     } catch (e) {
       // Sites planned on those days: asked first.
       if (e instanceof ApiError && e.status === 409) setConflict(e.message)
@@ -160,9 +166,11 @@ export function AbsencesAdmin({ year }: { year: number }) {
       </section>
 
       <section>
-        <Title order={4} mb="xs">
-          Abwesenheiten {year}
-        </Title>
+        {/* As under Ferien & Feiertage: the heading on the left, the year on the right. */}
+        <Group justify="space-between" align="center" mb="xs">
+          <Title order={4}>Abwesenheiten {year}</Title>
+          <YearPicker year={year} years={PLAN_YEARS} onChange={setYear} />
+        </Group>
         {absences === null ? null : absences.length === 0 ? (
           <Text c="dimmed" size="sm">
             Noch keine eingetragen.
