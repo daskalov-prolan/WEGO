@@ -5016,3 +5016,13 @@ html.plan-full .shell-nav {
     font-size: 0.85rem;
   }
 }
+
+/* The photos of a service call under the form of the site, apart from the fields. */
+.site-form-photos {
+  margin-top: 20px;
+}
+
+/* The photos of a service call on its page, above the tabs. */
+.site-page-photos {
+  margin-bottom: 20px;
+}

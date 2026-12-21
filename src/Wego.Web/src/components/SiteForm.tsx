@@ -9,6 +9,7 @@ import { siteName, VISIT_FEE } from '../lib/sites'
 const SALUTATIONS = ['Herr', 'Frau', 'Familie', 'Firma']
 import { SCOPES } from '../lib/activities'
 import { Sheet } from './Sheet'
+import { SitePhotos } from './SitePhotos'
 
 interface Props {
   title: string
@@ -22,6 +23,8 @@ interface Props {
   extra?: ReactNode
   /** A site being created: an enquiry is taken only when the customer agreed to the costs of the visit. */
   isNew?: boolean
+  /** A service call kept already (its id): its photos for the craftsman, to add more. */
+  photosOf?: number
 }
 
 /** A group of fields on a white card with a petrol edge and a small heading. */
@@ -35,7 +38,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The record of a construction site: client, address, and which of the two names it in the plan. */
-export function SiteForm({ title, initial, onClose, onSave, enquiry = false, extra, isNew = false }: Props) {
+export function SiteForm({ title, initial, onClose, onSave, enquiry = false, extra, isNew = false, photosOf }: Props) {
   // Street and house number are one field; a house number kept apart before joins the street.
   const [site, setSite] = useState<SiteInput>(() => ({
     ...initial,
@@ -281,6 +284,12 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
           </Group>
         </Stack>
       </form>
+      {/* Outside the form: the words under a photo are saved on their own, Enter must not save the site. */}
+      {photosOf !== undefined && site.isService && (
+        <div className="site-form-photos">
+          <SitePhotos siteId={photosOf} title="Bilder für den Handwerker" />
+        </div>
+      )}
     </Sheet>
   )
 }
