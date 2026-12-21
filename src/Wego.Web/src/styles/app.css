@@ -3567,6 +3567,16 @@ html.plan-full .shell-nav {
   font-weight: 700;
 }
 
+/* The costs of the visit on the card of an enquiry: agreed when it was taken. */
+.visit-fee {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.visit-fee.fee-yes {
+  color: #0f6378;
+}
+
 /* In the list of the invoices: written while it is open (to undo), and high time for one. */
 .visit-invoice.done {
   opacity: 0.7;
@@ -5005,4 +5015,14 @@ html.plan-full .shell-nav {
     padding-inline: 10px;
     font-size: 0.85rem;
   }
+}
+
+/* The photos of a service call under the form of the site, apart from the fields. */
+.site-form-photos {
+  margin-top: 20px;
+}
+
+/* The photos of a service call on its page, above the tabs. */
+.site-page-photos {
+  margin-bottom: 20px;
 }

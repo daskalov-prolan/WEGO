@@ -282,7 +282,13 @@ export interface Protocol {
   siteId: number
   siteName: string
   client: string
+  /** The address as one line (for the PDFs): from the three fields below when the protocol has them. */
   address: string
+  /** The address in its fields, corrected at the customer if it was wrong; with what the plan knew before. */
+  street?: string
+  postalCode?: string
+  city?: string
+  plannedAddress?: { street: string; postalCode: string; city: string }
   phone: string
   mobile: string
   date: string

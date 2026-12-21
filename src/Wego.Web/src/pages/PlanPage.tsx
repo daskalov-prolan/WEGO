@@ -2254,6 +2254,7 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
             responsiblePlannerId: newEnquiry.employee.isPlaner ? newEnquiry.employee.id : null,
           }}
           enquiry
+          isNew
           onClose={() => setNewEnquiry(null)}
           onSave={async (input) => {
             const site = await createSite({ ...input, status: 'Angebot', isService: false, isTentative: false })

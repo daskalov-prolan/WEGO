@@ -19,6 +19,8 @@ export interface OutboxItem {
   createdAt: string
   /** What was filled in (JSON), kept with the protocol for the planners to price its calculation. */
   data?: string
+  /** The address corrected at the customer: saved on the site with the protocol. */
+  address?: { street: string; postalCode: string; city: string }
 }
 
 const DB = 'wego-tablet'
@@ -122,7 +124,7 @@ export function sendOutbox(): Promise<Sent> {
     try {
       for (const item of await outbox()) {
         try {
-          await api.uploadDocument(item.siteId, { kind: item.kind, fileName: item.fileName, contentBase64: item.base64, clientKey: item.key, data: item.data })
+          await api.uploadDocument(item.siteId, { kind: item.kind, fileName: item.fileName, contentBase64: item.base64, clientKey: item.key, data: item.data, address: item.address })
           await remove(OUTBOX, item.key)
           sent.push(item)
           window.dispatchEvent(new Event(OUTBOX_EVENT))

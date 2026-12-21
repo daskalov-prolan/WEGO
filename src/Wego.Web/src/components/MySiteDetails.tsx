@@ -10,6 +10,7 @@ import { CallButton, SiteWayButtons } from './SiteActions'
 import { SiteDocuments } from './SiteDocuments'
 import { SitePhotos } from './SitePhotos'
 import { VisitProtocol } from './VisitProtocol'
+import { AddressFixDialog } from './AddressFix'
 import { loadDraft } from '../lib/tabletStore'
 import { protocolKey } from '../lib/visitProtocol'
 
@@ -25,6 +26,8 @@ interface Props {
   onClose: () => void
   /** A visit, for who visits: the customer called to move or call off the appointment. */
   onChangeVisit?: () => void
+  /** A visit, for who visits: the address corrected (typed wrong with the enquiry). */
+  onSiteChanged?: (site: Site) => void
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -42,13 +45,15 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * Everything a craftsman needs about a site, from a tap on it in "Mein Plan": where it is (with the way there),
  * whom to call, what is to do, who else is there and on which days he works there.
  */
-export function MySiteDetails({ entry, site, plan, employeeId, colleagues, onClose, onChangeVisit }: Props) {
+export function MySiteDetails({ entry, site, plan, employeeId, colleagues, onClose, onChangeVisit, onSiteChanged }: Props) {
   const small = useMediaQuery('(max-width: 600px)')
   const address = formatAddress(site)
   const planner = [...(plan.planners ?? []), ...plan.employees].find((p) => p.id === site.responsiblePlannerId)
   // A visit: its protocol made here on the tablet (started, finished or not yet).
   const isVisit = entry.activity === 'Besichtigung'
   const [protocolOpen, setProtocolOpen] = useState(false)
+  const [fixingAddress, setFixingAddress] = useState(false)
+  const canFixAddress = isVisit && !!onSiteChanged
   const [protocolState, setProtocolState] = useState<'none' | 'started' | 'finished'>('none')
   useEffect(() => {
     if (!isVisit || protocolOpen) return
@@ -97,13 +102,20 @@ export function MySiteDetails({ entry, site, plan, employeeId, colleagues, onClo
           <span className="detail">{colleagues.length > 0 ? `mit ${colleagues.join(', ')}` : 'allein'}</span>
         </div>
 
-        {address && (
+        {(address || canFixAddress) && (
           <Row label="Adresse">
-            <Text fw={600}>{address}</Text>
+            <Text fw={600}>{address ?? 'Keine Adresse eingetragen'}</Text>
             <Group mt={6}>
-              <SiteWayButtons site={site} />
+              {address && <SiteWayButtons site={site} />}
+              {canFixAddress && (
+                <Button variant="default" onClick={() => setFixingAddress(true)}>✎ Adresse korrigieren</Button>
+              )}
             </Group>
           </Row>
+        )}
+        {fixingAddress && onSiteChanged && (
+          <AddressFixDialog site={site} onClose={() => setFixingAddress(false)}
+            onSaved={(saved) => { setFixingAddress(false); onSiteChanged(saved) }} />
         )}
 
         {(site.client || clientPhones(site).length > 0) && (

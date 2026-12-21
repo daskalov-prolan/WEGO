@@ -20,7 +20,7 @@ export const emptySite: SiteInput = {
 export function toSiteInput(site: Site): SiteInput {
   const { client, street, houseNumber, addressAddition, postalCode, city, nameSource, description } = site
   const { plannedStart, plannedEnd, labelProjectNumber, clientPhone, responsiblePlannerId, isService, requestedOn } = site
-  const { scope, salutation, clientPhone2 } = site
+  const { scope, salutation, clientPhone2, visitFeeConsent } = site
   return {
     client,
     salutation: salutation ?? null,
@@ -40,8 +40,12 @@ export function toSiteInput(site: Site): SiteInput {
     isService,
     requestedOn,
     scope: scope ?? [],
+    visitFeeConsent: visitFeeConsent ?? 'Offen',
   }
 }
+
+/** What a visit costs the customer: told when the enquiry is taken. */
+export const VISIT_FEE = '89,00 €'
 
 /** The name the plan shows, worked out the same way as on the server (a service call says so). */
 export function siteName(site: SiteInput): string {

@@ -470,6 +470,8 @@ describe('PlanPage', () => {
     await user.type(client, 'Familie Neu')
     await user.click(screen.getAllByLabelText(/Zuständiger Planer/).find((element) => element.tagName === 'INPUT')!)
     await user.click(await screen.findByRole('option', { name: 'Planer G', hidden: true }))
+    // An enquiry: taken only with the yes to the costs of the visit.
+    await user.click(screen.getByRole('checkbox', { name: /Kosten der Besichtigung/ }))
     await user.click(within(screen.getByRole('dialog', { name: 'Neue Baustelle' })).getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/plan/batch')).toBe(true))

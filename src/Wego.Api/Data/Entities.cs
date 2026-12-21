@@ -208,7 +208,7 @@ public class Site
     /// <summary>Auftraggeber: the customer or the property management.</summary>
     public string? Client { get; set; }
 
-    /// <summary>Anrede of the customer: Herr, Frau or Familie (see SiteEndpoints.Salutations).</summary>
+    /// <summary>Anrede of the customer: Herr, Frau, Familie or Firma (see SiteEndpoints.Salutations).</summary>
     public string? Salutation { get; set; }
 
     /// <summary>Telephone number of the customer, to call before a visit or the start of the work.</summary>
@@ -305,6 +305,12 @@ public class Site
     /// visits to invoice (see OfferEndpoints.VisitInvoicesAsync), unless the customer ordered.
     /// </summary>
     public DateTime? VisitInvoicedAt { get; set; }
+
+    /// <summary>
+    /// The customer told of the costs of the visit (see SiteEndpoints.VisitFee), noted with the enquiry:
+    /// "Zugestimmt"; null: not (yet), for an enquiry taken before it was asked.
+    /// </summary>
+    public string? VisitFeeConsent { get; set; }
     public string? VisitInvoicedBy { get; set; }
 
     /// <summary>

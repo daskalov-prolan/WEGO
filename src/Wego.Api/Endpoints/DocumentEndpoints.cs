@@ -10,7 +10,12 @@ namespace Wego.Api.Endpoints;
 /// </summary>
 public static class DocumentEndpoints
 {
-    public record DocumentInput(string Kind, string FileName, string ContentBase64, string ClientKey, string? Data = null);
+    /// <summary><paramref name="Address"/>: corrected by the visitor at the customer, sent with the protocol.</summary>
+    public record DocumentInput(string Kind, string FileName, string ContentBase64, string ClientKey, string? Data = null,
+        AddressInput? Address = null);
+
+    /// <summary>The address of a site as the visitor corrects it: street with the house number, postal code, town.</summary>
+    public record AddressInput(string? Street, string? PostalCode, string? City);
     public record DocumentDto(int Id, int SiteId, string Kind, string FileName, int Size, DateTime CreatedAt, string? CreatedBy,
         bool HasData = false);
     public record OfferRateDto(string Key, decimal HourlyRate);
@@ -24,6 +29,34 @@ public static class DocumentEndpoints
         if (Roles.CanPlan(user.FindFirstValue(ClaimTypes.Role) ?? "")) return true;
         var me = user.EmployeeId();
         return await db.PlanEntries.AnyAsync(e => e.EmployeeId == me && e.SiteId == siteId && e.Activity == "Besichtigung");
+    }
+
+    /// <summary>
+    /// The address of the site corrected by the visitor (or a planner): the card of the enquiry shows it at once; it is
+    /// looked up on the map again by itself. Unchanged, nothing is saved.
+    /// </summary>
+    /// <returns>Why it cannot be saved, or null.</returns>
+    internal static string? CorrectAddress(WegoDbContext db, ClaimsPrincipal user, Site site, AddressInput input)
+    {
+        static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        var street = Clean(input.Street);
+        var postalCode = Clean(input.PostalCode);
+        var city = Clean(input.City);
+        if (street?.Length > 200) return "Die Straße darf höchstens 200 Zeichen lang sein.";
+        if (postalCode?.Length > 10) return "Die PLZ darf höchstens 10 Zeichen lang sein.";
+        if (city?.Length > 100) return "Der Ort darf höchstens 100 Zeichen lang sein.";
+        if (street is null && site.NameSource == SiteNameSource.Strasse) return "Bitte eine Straße angeben, sie ist der Name der Baustelle.";
+        var joined = string.Join(" ", new[] { site.Street, site.HouseNumber }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        if (street == (joined.Length > 0 ? joined : null) && postalCode == site.PostalCode && city == site.City) return null;
+
+        var before = SiteEndpoints.ToDto(site);
+        site.Street = street;
+        site.HouseNumber = null;
+        site.PostalCode = postalCode;
+        site.City = city;
+        site.UpdateName();
+        ChangeLog.Add(db, user, ChangeArea.Baustelle, "Adresse korrigiert", site.Id, before, SiteEndpoints.ToDto(site));
+        return null;
     }
 
     private static DocumentDto ToDto(SiteDocument d) =>
@@ -80,8 +113,21 @@ public static class DocumentEndpoints
                 Data = input.Data is { Length: > 0 and <= 200_000 } ? input.Data : null,
             };
             db.SiteDocuments.Add(document);
+            // The address corrected at the customer comes along; a wrong one does not hold the protocol back.
+            if (input.Address is { } address) CorrectAddress(db, user, site, address);
             await db.SaveChangesAsync();
             return Results.Created($"/api/sites/documents/{document.Id}", ToDto(document));
+        });
+
+        // The address corrected by the visitor before the visit (online), or by a planner.
+        group.MapPost("/{id:int}/address", async (int id, AddressInput input, ClaimsPrincipal user, WegoDbContext db) =>
+        {
+            var site = await db.Sites.Include(s => s.Tasks).FirstOrDefaultAsync(s => s.Id == id);
+            if (site is null) return Results.NotFound();
+            if (!await MayUseAsync(user, id, db)) return Results.Forbid();
+            if (CorrectAddress(db, user, site, input) is { } error) return ApiErrors.BadRequest(error);
+            await db.SaveChangesAsync();
+            return Results.Ok(SiteEndpoints.ToDto(site));
         });
 
         // Read by the planners and by the visitor of the site.

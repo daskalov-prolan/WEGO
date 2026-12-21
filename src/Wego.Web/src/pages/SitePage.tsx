@@ -176,7 +176,6 @@ export function SitePage({ siteId, canSeeEmployees = false }: Props) {
     </Anchor>
   )
   const steps = site && current && hasFlow(site, current.entries, history) ? buildFlow(site, current.entries, history, planner, documents) : null
-  const photosOrDocs = documents.length > 0 || site?.isService
 
   return (
     <div className="page">
@@ -340,6 +339,7 @@ export function SitePage({ siteId, canSeeEmployees = false }: Props) {
         <SiteForm
           title="Baustelle bearbeiten"
           initial={toSiteInput(site)}
+          photosOf={site.id}
           onClose={() => setEditing(false)}
           onSave={async (input) => {
             const saved = await api.updateSite(site.id, input)
@@ -363,13 +363,21 @@ export function SitePage({ siteId, canSeeEmployees = false }: Props) {
         />
       )}
 
+      {/* A service call: its photos for the craftsman at once, not behind a tab (e.g. on the phone). Loaded again
+          after the form was open, where photos may have been added. */}
+      {site?.isService && !editing && (
+        <div className="site-page-photos">
+          <SitePhotos siteId={siteId} title="Bilder für den Handwerker" />
+        </div>
+      )}
+
       {site && (
         <Tabs value={declined && tab === 'planung' ? 'kosten' : tab} onChange={setTab} className="site-tabs" keepMounted={false}>
           <Tabs.List>
             {!declined && <Tabs.Tab value="planung">Planung</Tabs.Tab>}
             <Tabs.Tab value="kosten">Arbeitstage &amp; Kosten</Tabs.Tab>
             <Tabs.Tab value="dokumente">
-              {site.isService ? 'Bilder & Dokumente' : 'Dokumente'}
+              Dokumente
               {documents.length > 0 ? ` (${documents.length})` : ''}
             </Tabs.Tab>
           </Tabs.List>
@@ -458,9 +466,7 @@ export function SitePage({ siteId, canSeeEmployees = false }: Props) {
           <Tabs.Panel value="dokumente" pt="md">
             {/* The protocol of the visit and the confirmation signed by the customer, sent from the tablet. */}
             <SiteDocuments siteId={siteId} prices />
-            {/* A service call: its photos for the craftsman, and those he added. */}
-            {site.isService && <SitePhotos siteId={siteId} title="Bilder für den Handwerker" />}
-            {!photosOrDocs && <Text size="sm" c="dimmed">Noch keine Dokumente.</Text>}
+            {documents.length === 0 && <Text size="sm" c="dimmed">Noch keine Dokumente.</Text>}
           </Tabs.Panel>
         </Tabs>
       )}

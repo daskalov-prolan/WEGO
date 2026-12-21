@@ -75,6 +75,30 @@ describe('SitePage', () => {
     expect(confirm).toHaveBeenCalledTimes(2)
     expect(confirm).toHaveBeenLastCalledWith('„Familie Probe“ hat 3 Einträge im Plan. Diese Einträge werden mit gelöscht. Wirklich löschen?')
   })
+
+  it('shows the photos of a service call at once, and in the form to edit it', async () => {
+    const service = { ...site, name: 'SE: Probe', isService: true }
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/sites') return new Response(JSON.stringify([service]), { status: 200 })
+      if (url.startsWith('/api/reports'))
+        return new Response(JSON.stringify({ siteId: 7, siteName: service.name, year: 2026, totalDays: 0, totalHours: 0, employees: [], entries: [] }), { status: 200 })
+      if (url.startsWith('/api/plan'))
+        return new Response(JSON.stringify({ year: 2026, employees: [], planners: [], sites: [service], entries: [], schoolHolidays: [] }), { status: 200 })
+      if (url === '/api/sites/7/photos')
+        return new Response(JSON.stringify([{ id: 1, siteId: 7, caption: 'Schaden', createdAt: '2026-12-01T08:00:00Z', createdBy: 'Marina', mayChange: true }]), { status: 200 })
+      return new Response('[]', { status: 200 })
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<SitePage year={2026} siteId={7} />)
+    expect(await screen.findByText('Bilder für den Handwerker (1)')).toBeInTheDocument()
+    expect(screen.getByText('Bilder hinzufügen')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /Bilder/ })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: /Bearbeiten/ }))
+    const form = await screen.findByRole('dialog')
+    expect(await within(form).findByText('Bilder für den Handwerker (1)')).toBeInTheDocument()
+    expect(within(form).getByText('Bilder hinzufügen')).toBeInTheDocument()
+  })
 })
 
 describe('SitePage costing', () => {

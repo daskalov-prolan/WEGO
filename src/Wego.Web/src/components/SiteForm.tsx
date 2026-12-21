@@ -1,14 +1,15 @@
-import { Alert, Anchor, Button, Chip, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { Alert, Anchor, Button, Checkbox, Chip, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, messageOf } from '../api/client'
 import type { Planner, SiteInput, SiteNameSource, SiteStatus } from '../api/types'
-import { siteName } from '../lib/sites'
+import { siteName, VISIT_FEE } from '../lib/sites'
 
 /** How the customer is addressed (as on the server). */
-const SALUTATIONS = ['Herr', 'Frau', 'Familie']
+const SALUTATIONS = ['Herr', 'Frau', 'Familie', 'Firma']
 import { SCOPES } from '../lib/activities'
 import { Sheet } from './Sheet'
+import { SitePhotos } from './SitePhotos'
 
 interface Props {
   title: string
@@ -20,6 +21,10 @@ interface Props {
   enquiry?: boolean
   /** A further action at the left of the buttons (e.g. "Kunde hat abgesagt" for an enquiry). */
   extra?: ReactNode
+  /** A site being created: an enquiry is taken only when the customer agreed to the costs of the visit. */
+  isNew?: boolean
+  /** A service call kept already (its id): its photos for the craftsman, to add more. */
+  photosOf?: number
 }
 
 /** A group of fields on a white card with a petrol edge and a small heading. */
@@ -33,7 +38,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The record of a construction site: client, address, and which of the two names it in the plan. */
-export function SiteForm({ title, initial, onClose, onSave, enquiry = false, extra }: Props) {
+export function SiteForm({ title, initial, onClose, onSave, enquiry = false, extra, isNew = false, photosOf }: Props) {
   // Street and house number are one field; a house number kept apart before joins the street.
   const [site, setSite] = useState<SiteInput>(() => ({
     ...initial,
@@ -82,12 +87,20 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
   // The other way of naming it, offered when it would give a name.
   const switchTo: SiteNameSource = named.nameSource === 'Strasse' ? 'Auftraggeber' : 'Strasse'
 
+  // A new enquiry (not a service call, nor an appointment not confirmed yet) is taken only when the customer agreed to
+  // the costs of the visit; the enquiries taken before are not asked again.
+  const feeRequired = isNew && !site.isService && !site.isTentative && (enquiry || site.status === 'Angebot')
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     // Opened from the day of an employee, the form is a child of that form in React: its submit stays here.
     event.stopPropagation()
     if (!named.responsiblePlannerId) {
       setError('Bitte den zuständigen Planer wählen.')
+      return
+    }
+    if (feeRequired && named.visitFeeConsent !== 'Zugestimmt') {
+      setError(`Eine Anfrage wird nur aufgenommen, wenn der Kunde über die Kosten der Besichtigung (${VISIT_FEE}) aufgeklärt wurde.`)
       return
     }
     setBusy(true)
@@ -231,6 +244,20 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
                   </Stack>
                 </Chip.Group>
               )}
+              {/* An enquiry: the customer is told what the visit costs, and whether he agreed is noted. */}
+              {feeRequired && (
+                <Checkbox
+                  className="visit-fee-check"
+                  label={`Kunde über die Kosten der Besichtigung (${VISIT_FEE}) informiert und einverstanden`}
+                  aria-required={feeRequired}
+                  checked={site.visitFeeConsent === 'Zugestimmt'}
+                  error={error && feeRequired && site.visitFeeConsent !== 'Zugestimmt' ? 'Bitte Kunden über Kosten für die Besichtigung aufklären.' : undefined}
+                  onChange={(event) => {
+                    const agreed = event.currentTarget.checked
+                    setSite((current) => ({ ...current, visitFeeConsent: agreed ? 'Zugestimmt' : 'Offen' }))
+                  }}
+                />
+              )}
               <Textarea
                 label="Beschreibung"
                 placeholder={site.isService ? 'Art des Umbaus, Fliesen, Hinweise' : 'Was genau: z. B. Bad 8 m², Wanne raus, bodengleiche Dusche'}
@@ -257,6 +284,12 @@ export function SiteForm({ title, initial, onClose, onSave, enquiry = false, ext
           </Group>
         </Stack>
       </form>
+      {/* Outside the form: the words under a photo are saved on their own, Enter must not save the site. */}
+      {photosOf !== undefined && site.isService && (
+        <div className="site-form-photos">
+          <SitePhotos siteId={photosOf} title="Bilder für den Handwerker" />
+        </div>
+      )}
     </Sheet>
   )
 }

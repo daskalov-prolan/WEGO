@@ -20,7 +20,7 @@ import { addDays, CURRENT_YEAR, formatDate, todayIso } from '../lib/dates'
 import { FullViewButton } from '../components/FullViewButton'
 import { useFullView } from '../lib/fullView'
 import { offerSteps, waitingDays } from '../lib/offerSteps'
-import { clientPhones, customerName, emptySite, formatAddress, toSiteInput } from '../lib/sites'
+import { clientPhones, customerName, emptySite, formatAddress, toSiteInput, VISIT_FEE } from '../lib/sites'
 
 /** Where an enquiry stands: its column, the step to plan next, or the appointments of the step ahead. */
 interface Stage {
@@ -268,6 +268,8 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
             {site.description && <em>{site.description}</em>}
           </div>
         )}
+        {/* The costs of the visit agreed when the enquiry was taken. */}
+        {site.visitFeeConsent === 'Zugestimmt' && <div className="visit-fee fee-yes">✓ Besichtigung {VISIT_FEE}: zugestimmt</div>}
         <ul className="offer-history">
           {site.requestedOn && <li>Anfrage {shortDate(site.requestedOn)}</li>}
           {/* Who was there by his initials (e.g. who visited): whom to ask. */}
@@ -508,6 +510,7 @@ export function OfferBoardPage({ head }: { head?: ReactNode }) {
           title="Neue Anfrage"
           initial={{ ...emptySite, status: 'Angebot', scope: [] }}
           enquiry
+          isNew
           onClose={() => setCreating(false)}
           onSave={async (input) => {
             const site = await api.createSite({ ...input, status: 'Angebot', isService: false, isTentative: false })

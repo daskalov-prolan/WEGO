@@ -160,8 +160,14 @@ export const api = {
   documentData: (documentId: number) => request<unknown>('GET', `/api/sites/documents/${documentId}/data`),
   offerRates: () => request<OfferRate[]>('GET', '/api/offer-rates'),
   saveOfferRates: (rates: OfferRate[]) => request<OfferRate[]>('PUT', '/api/offer-rates', rates),
-  uploadDocument: (siteId: number, input: { kind: string; fileName: string; contentBase64: string; clientKey: string; data?: string }) =>
-    request<SiteDocument>('POST', `/api/sites/${siteId}/documents`, input),
+  uploadDocument: (siteId: number, input: {
+    kind: string; fileName: string; contentBase64: string; clientKey: string; data?: string
+    /** Corrected at the customer: saved on the site with the document. */
+    address?: { street: string; postalCode: string; city: string }
+  }) => request<SiteDocument>('POST', `/api/sites/${siteId}/documents`, input),
+  /** The address corrected by who visits (or a planner). */
+  correctAddress: (siteId: number, address: { street: string; postalCode: string; city: string }) =>
+    request<Site>('POST', `/api/sites/${siteId}/address`, address),
   /** The photos of a service call: the planners and the craftsmen with the call in their plan. */
   sitePhotos: (siteId: number) => request<SitePhoto[]>('GET', `/api/sites/${siteId}/photos`),
   uploadPhoto: (siteId: number, input: { contentBase64: string; contentType: string; clientKey: string; caption?: string }) =>

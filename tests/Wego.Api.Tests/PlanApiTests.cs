@@ -448,6 +448,40 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
     }
 
     [Fact]
+    public async Task The_visitor_corrects_the_address_before_the_visit_or_with_the_protocol()
+    {
+        var planer = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
+        var visitorId = await CreateEmployeeAsync(planer, "Adress Besichtiger", "adresse.besichtiger", "adresse-pw-1");
+        await CreateEmployeeAsync(planer, "Adress Anderer", "adresse.anderer", "adresse-pw-2");
+        var siteId = await CreateSiteAsync(planer, "Adress-Kunde", "Hauptstrase 5");
+        await planer.PutAsJsonAsync($"/api/plan/{visitorId}/{Year}-07-17", new object[]
+            { new { type = "Baustelle", siteId, activity = "Besichtigung", startTime = "10:00", endTime = "11:00" } });
+        var visitor = await LoginAsync("adresse.besichtiger", "adresse-pw-1");
+        var other = await LoginAsync("adresse.anderer", "adresse-pw-2");
+        async Task<JsonElement> Site() => await planer.GetFromJsonAsync<JsonElement>($"/api/sites/{siteId}");
+
+        // Before the visit, online: only who visits (or a planner).
+        var fixedStreet = new { street = "Hauptstraße 5", postalCode = "16341", city = "Panketal" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PostAsJsonAsync($"/api/sites/{siteId}/address", fixedStreet)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.PostAsJsonAsync($"/api/sites/{siteId}/address", fixedStreet)).StatusCode);
+        var site = await Site();
+        Assert.Equal("Hauptstraße 5", site.GetProperty("street").GetString());
+        Assert.Equal("16341", site.GetProperty("postalCode").GetString());
+        Assert.Equal("Panketal", site.GetProperty("city").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await visitor.PostAsJsonAsync($"/api/sites/{siteId}/address",
+            new { street = new string('x', 201), postalCode = "1", city = "x" })).StatusCode);
+
+        // At the customer, offline: it comes with the protocol.
+        var pdf = Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("%PDF-1.4 Besichtigung"));
+        Assert.Equal(HttpStatusCode.Created, (await visitor.PostAsJsonAsync($"/api/sites/{siteId}/documents", new
+        {
+            kind = "Besichtigungsprotokoll", fileName = "Besichtigung.pdf", contentBase64 = pdf, clientKey = "adresse-1",
+            address = new { street = "Hauptstraße 7", postalCode = "16341", city = "Panketal" },
+        })).StatusCode);
+        Assert.Equal("Hauptstraße 7", (await Site()).GetProperty("street").GetString());
+    }
+
+    [Fact]
     public async Task Rates_of_the_offers_are_set_by_Planer_G_read_by_planners_and_the_visit_data_only_by_planners()
     {
         var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
@@ -1746,6 +1780,23 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
         {
             client = "Anrede falsch", nameSource = "Auftraggeber", salutation = "Majestät",
         })).StatusCode);
+        // A company as customer: "Firma".
+        var company = await (await g.PostAsJsonAsync("/api/sites", new
+        {
+            client = "Bau GmbH", nameSource = "Auftraggeber", salutation = "Firma",
+        })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Firma", company.GetProperty("salutation").GetString());
+
+        // Told of the costs of the visit: agreed; left out when changed, it stays; "Offen" again takes it back.
+        Assert.True(company.GetProperty("visitFeeConsent").ValueKind == JsonValueKind.Null);
+        var companyId = company.GetProperty("id").GetInt32();
+        object Input(string? fee) => new { client = "Bau GmbH", nameSource = "Auftraggeber", salutation = "Firma", visitFeeConsent = fee };
+        Assert.Equal(HttpStatusCode.OK, (await g.PutAsJsonAsync($"/api/sites/{companyId}", Input("Zugestimmt"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await g.PutAsJsonAsync($"/api/sites/{companyId}", Input(null))).StatusCode);
+        Assert.Equal("Zugestimmt", (await g.GetFromJsonAsync<JsonElement>($"/api/sites/{companyId}")).GetProperty("visitFeeConsent").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await g.PutAsJsonAsync($"/api/sites/{companyId}", Input("Offen"))).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await g.GetFromJsonAsync<JsonElement>($"/api/sites/{companyId}")).GetProperty("visitFeeConsent").ValueKind);
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PutAsJsonAsync($"/api/sites/{companyId}", Input("Vielleicht"))).StatusCode);
     }
 
     [Fact]

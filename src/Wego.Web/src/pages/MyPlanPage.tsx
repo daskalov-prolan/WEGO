@@ -657,6 +657,10 @@ export function MyPlanPage({ year, user, onYearChange }: Props) {
           colleagues={colleaguesOf(details)}
           onClose={() => setDetails(null)}
           onChangeVisit={user.doesVisits && details.activity === 'Besichtigung' ? () => { setDetails(null); setChangingVisit(details) } : undefined}
+          // The address corrected by who visits: shown at once in every year loaded.
+          onSiteChanged={user.doesVisits && details.activity === 'Besichtigung'
+            ? (site) => setPlans((current) => new Map([...current].map(([y, p]) => [y, { ...p, sites: p.sites.map((s) => (s.id === site.id ? site : s)) }])))
+            : undefined}
         />
       )}
     </div>

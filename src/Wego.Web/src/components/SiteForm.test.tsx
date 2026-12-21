@@ -60,6 +60,35 @@ describe('SiteForm', () => {
 })
 
 describe('SiteForm with a site kept before', () => {
+  it('takes a new enquiry only when the customer agreed to the costs of the visit; a company as customer', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => {})
+    renderWithProviders(<SiteForm title="Neue Anfrage" enquiry isNew initial={{ ...withPlanner, status: 'Angebot' }} onClose={() => {}} onSave={onSave} />)
+    await screen.findAllByLabelText(/^Auftraggeber/)
+    await user.type(input(/^Auftraggeber/), 'Bau GmbH')
+    await user.click(screen.getByRole('radio', { name: 'Firma' }))
+    const fee = screen.getByRole('checkbox', { name: /Kosten der Besichtigung \(89,00 €\) informiert und einverstanden/ })
+    expect(fee).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(screen.getByText('Eine Anfrage wird nur aufgenommen, wenn der Kunde über die Kosten der Besichtigung (89,00 €) aufgeklärt wurde.')).toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
+    await user.click(fee)
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ salutation: 'Firma', visitFeeConsent: 'Zugestimmt' }))
+    cleanup()
+    // An enquiry taken before: noted later, not needed to save it.
+    const later = vi.fn(async () => {})
+    renderWithProviders(<SiteForm title="Anfrage" enquiry initial={{ ...withPlanner, client: 'Alt', status: 'Angebot' }} onClose={() => {}} onSave={later} />)
+    await screen.findAllByLabelText(/^Auftraggeber/)
+    await user.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(later).toHaveBeenCalled()
+    cleanup()
+    // Not for a site of the Bauphase.
+    renderWithProviders(<SiteForm title="Neue Baustelle" isNew initial={{ ...withPlanner, status: 'Bauphase' }} onClose={() => {}} onSave={onSave} />)
+    await screen.findAllByLabelText(/^Auftraggeber/)
+    expect(screen.queryByText(/Kosten der Besichtigung/)).not.toBeInTheDocument()
+  })
+
   it('joins a separate house number into the street', async () => {
     const onSave = vi.fn(async () => {})
     renderWithProviders(

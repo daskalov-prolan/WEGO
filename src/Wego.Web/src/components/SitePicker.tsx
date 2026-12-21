@@ -186,6 +186,7 @@ export function SitePicker({ sites, value, onChange, onCreate, onGoToSite, newSi
         <SiteForm
           title="Neue Baustelle"
           initial={newSite}
+          isNew
           onClose={() => setCreating(false)}
           onSave={async (input) => {
             const site = await onCreate(input)

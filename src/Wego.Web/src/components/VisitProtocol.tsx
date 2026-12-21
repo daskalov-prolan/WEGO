@@ -6,6 +6,8 @@ import { formatDateLong } from '../lib/dates'
 import { clientName, formatAddress } from '../lib/sites'
 import { enqueue, loadDraft, saveDraft, toBase64 } from '../lib/tabletStore'
 import { sendAndTell } from '../lib/sendVisits'
+import { AddressInputs } from './AddressFix'
+import { addressFields, addressLine, correctedAddress } from '../lib/address'
 import {
   CALCULATION,
   calcHours,
@@ -58,6 +60,8 @@ function freshProtocol(site: Site, entry: Entry, visitor: string): Protocol {
     siteName: site.name,
     client: clientName(site) ?? site.name,
     address: formatAddress(site) ?? '',
+    ...addressFields(site),
+    plannedAddress: addressFields(site),
     // The first number is the mobile, the second the landline (see the form of a site).
     phone: site.clientPhone2 ?? '',
     mobile: site.clientPhone ?? '',
@@ -206,11 +210,13 @@ export function VisitProtocol({ site, entry, visitor, onClose }: Props) {
       const { buildConfirmationPdf, buildProtocolPdf } = await import('../lib/visitProtocolPdf')
       const [whole, confirmation] = await Promise.all([buildProtocolPdf(finished), buildConfirmationPdf(finished)])
       const base = { siteId: finished.siteId, siteName: finished.siteName, createdAt: finished.finishedAt! }
+      // Corrected at the customer: the address goes to the site with the protocol.
+      const corrected = correctedAddress(finished)
       await saveDraft(finished)
       setProtocol(finished)
       await enqueue([
         { ...base, key: `${finished.key}|protokoll|${finished.finishedAt}`, kind: 'Besichtigungsprotokoll',
-          fileName: documentFileName('Besichtigungsprotokoll', finished), base64: await toBase64(whole), data: protocolData(finished) },
+          fileName: documentFileName('Besichtigungsprotokoll', finished), base64: await toBase64(whole), data: protocolData(finished), address: corrected },
         { ...base, key: `${finished.key}|bestaetigung|${finished.finishedAt}`, kind: CONFIRMATION.title,
           fileName: documentFileName(CONFIRMATION.title, finished), base64: await toBase64(confirmation) },
       ])
@@ -260,10 +266,20 @@ export function VisitProtocol({ site, entry, visitor, onClose }: Props) {
             <Text fw={700} className="protocol-title">Kunde</Text>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
               <TextInput label="Kunde" value={protocol.client} disabled={done} onChange={(e) => change({ client: e.currentTarget.value })} />
-              <TextInput label="Adresse BV" value={protocol.address} disabled={done} onChange={(e) => change({ address: e.currentTarget.value })} />
               <TextInput label="Telefon privat" value={protocol.phone} disabled={done} onChange={(e) => change({ phone: e.currentTarget.value })} />
               <TextInput label="Mobil" value={protocol.mobile} disabled={done} onChange={(e) => change({ mobile: e.currentTarget.value })} />
             </SimpleGrid>
+            {/* The address of the building, corrected here if it was taken wrong: it goes to the site with the
+                protocol. A protocol begun before the fields came has the one line only. */}
+            <div style={{ marginTop: 8 }}>
+              {protocol.street !== undefined ? (
+                <AddressInputs disabled={done}
+                  value={{ street: protocol.street, postalCode: protocol.postalCode ?? '', city: protocol.city ?? '' }}
+                  onChange={(fields) => change({ ...fields, address: addressLine(fields) })} />
+              ) : (
+                <TextInput label="Adresse BV" value={protocol.address} disabled={done} onChange={(e) => change({ address: e.currentTarget.value })} />
+              )}
+            </div>
           </div>
           <div className="protocol-columns">
             {CHECKLIST.map((section) => (
