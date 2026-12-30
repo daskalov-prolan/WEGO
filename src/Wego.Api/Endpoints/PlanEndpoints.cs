@@ -15,7 +15,7 @@ public static class PlanEndpoints
     /// </summary>
     /// <summary><paramref name="Birthday"/>: day and month, "MM-dd"; marked in the plan.</summary>
     public record PlanEmployeeDto(int Id, string Name, string? MainActivity, IReadOnlyList<string> AdditionalActivities,
-        bool IsPlaner, bool IsCraftsman, string? Birthday = null);
+        bool IsPlaner, bool IsCraftsman, string? Birthday = null, int? BlockedWeekday = null, int? DayAccount = null);
     public record SchoolHolidayDto(int Id, string Name, HolidayKind Kind, DateOnly StartDate, DateOnly EndDate);
     public record EntryDto(int Id, int EmployeeId, string EmployeeName, DateOnly Date, EntryType Type,
         int? SiteId, string? SiteName, string? Activity, TimeOnly? StartTime, TimeOnly? EndTime,
@@ -53,6 +53,7 @@ public static class PlanEndpoints
             var (from, to) = YearRange(year);
             await SiteEndpoints.StartDueSitesAsync(db);
             await SchoolHolidayEndpoints.CatchUpClosuresAsync(db);
+            await BlockedDays.CatchUpAsync(db);
             var access = await OfferAccess.ForAsync(user, db);
             var allSites = await db.Sites.AsNoTracking().Include(s => s.Tasks).OrderBy(s => s.Name).ToListAsync();
             var siteStatus = allSites.ToDictionary(s => s.Id, s => s.Status);
@@ -69,6 +70,13 @@ public static class PlanEndpoints
             // Former employees stay visible in the years they still have entries in.
             var withEntries = entries.Select(e => e.EmployeeId).ToHashSet();
             var all = await db.Employees.OrderBy(e => e.SortOrder).ThenBy(e => e.Name).ToListAsync();
+            // The day accounts of a four-day week: for Planer G only (the employee sees his own under Mein Bereich).
+            var accounts = user.IsPlanerG() ? await BlockedDays.AccountsAsync(db, all) : [];
+            PlanEmployeeDto ToPlanEmployee(Employee e) => PlanEndpoints.ToPlanEmployee(e) with
+            {
+                BlockedWeekday = (int?)e.BlockedWeekday,
+                DayAccount = accounts.TryGetValue(e.Id, out var account) ? account : null,
+            };
             var employees = all
                 .Where(e => e.ShowInPlan && (e.IsActive || withEntries.Contains(e.Id)))
                 .Select(ToPlanEmployee)
@@ -205,8 +213,9 @@ public static class PlanEndpoints
                     SiteId = input.Type == EntryType.Baustelle ? input.SiteId : null,
                     // The activity belongs to work on a site; vacation and sick days have none.
                     Activity = input.Type == EntryType.Baustelle ? input.Activity : null,
-                    StartTime = input.StartTime,
-                    EndTime = input.EndTime,
+                    // A blocked day is the whole day.
+                    StartTime = input.Type == EntryType.Geblockt ? null : input.StartTime,
+                    EndTime = input.Type == EntryType.Geblockt ? null : input.EndTime,
                     Note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim(),
                     // Only a note can be important.
                     NoteImportant = input.NoteImportant && !string.IsNullOrWhiteSpace(input.Note),
@@ -309,7 +318,7 @@ public static class PlanEndpoints
     }
 
     private static List<LoggedEntry> Absences(IEnumerable<LoggedEntry> entries) =>
-        entries.Where(e => e.Type != EntryType.Baustelle).ToList();
+        entries.Where(e => e.Type is EntryType.Urlaub or EntryType.Krank).ToList();
 
     public static (DateOnly From, DateOnly To) YearRange(int year) =>
         (new DateOnly(year, 1, 1), new DateOnly(year, 12, 31));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api/types'
-import { allowedActivities, freeGaps, worksInPhase } from './activities'
+import { allowedActivities, freeGaps, setOwnEmployee, typeName, worksInPhase } from './activities'
 
 describe('allowedActivities', () => {
   it('gives a craftsman who does visits as well the visit of the offer phase, nothing more of it', () => {
@@ -43,5 +43,15 @@ describe('freeGaps', () => {
     expect(freeGaps([])).toEqual([])
     expect(freeGaps([at(null, null)])).toEqual([])
     expect(freeGaps([at(null, null, 'Urlaub')])).toEqual([])
+  })
+})
+
+describe('typeName', () => {
+  it('names a blocked day for the planners, and as Objektbetreuung for the employee himself', () => {
+    setOwnEmployee(7)
+    expect(typeName({ type: 'Geblockt', employeeId: 3 })).toBe('Mitarbeiter geblockt')
+    expect(typeName({ type: 'Geblockt', employeeId: 7 })).toBe('Objektbetreuung')
+    expect(typeName({ type: 'Urlaub', employeeId: 7 })).toBe('Urlaub')
+    setOwnEmployee(null)
   })
 })

@@ -1,11 +1,13 @@
 import type { MouseEvent, PointerEvent } from 'react'
 import type { Activity, Entry } from '../api/types'
-import { activityLabel, serviceName, tentativeName, entryName, entryStyle, entryTitle, isFree, isMarkedStep } from '../lib/activities'
+import { activityLabel, serviceName, tentativeName, entryName, entryStyle, entryTitle, isFree, isMarkedStep, typeName } from '../lib/activities'
 import { ActivityIcon } from './ActivityIcon'
 import { ServiceIcon } from './ServiceIcon'
 import { serviceDescription } from '../lib/siteInfo'
 import { dragSource } from '../lib/dragPlan'
 import { formatTimeRange, WHOLE_DAY } from '../lib/dates'
+
+export type ChipProps = Props
 
 interface Props {
   entry: Entry
@@ -87,7 +89,7 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
   const siteId = entry.siteId
   return (
     <span
-      className={[className, draggable && entry.type === 'Baustelle' ? 'drag-source' : '', marked ? 'marked' : '', found ? 'found' : '', clash ? 'overlap' : ''].filter(Boolean).join(' ')}
+      className={[className, draggable && (entry.type === 'Baustelle' || entry.type === 'Geblockt') ? 'drag-source' : '', marked ? 'marked' : '', found ? 'found' : '', clash ? 'overlap' : ''].filter(Boolean).join(' ')}
       style={entryStyle(entry)}
       // With a note, pointing at the entry shows the note; otherwise who does what (the customer is on the chip already).
       title={
@@ -98,7 +100,7 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
           : entryTitle({ ...entry, siteName: entry.employeeName.split(' ')[0] }))
       }
       data-entry-id={entry.id}
-      {...dragSource({ kind: 'entry', entry }, draggable && entry.type === 'Baustelle')}
+      {...dragSource({ kind: 'entry', entry }, draggable && (entry.type === 'Baustelle' || entry.type === 'Geblockt'))}
       {...drop}
     >
       <span className="chip-line">
@@ -112,8 +114,11 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
           )}
           {label !== undefined ? (
             label
+          ) : entry.type === 'Geblockt' ? (
+            // A blocked day: only grey and hatched in the plan, its name in the tooltip.
+            ''
           ) : entry.type !== 'Baustelle' ? (
-            entry.type
+            typeName(entry)
           ) : onSiteClick && siteId !== null ? (
             <span className="site-link" role="link" onClick={(event) => onSiteClick(siteId, event)}>
               <SiteName name={entry.siteName ?? ''} activity={entry.activity} siteId={siteId} />
@@ -127,19 +132,7 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
         {entry.note && <NoteMark important={entry.noteImportant} />}
       </span>
       {withActivity && entry.activity && !isFree(entry) && <span className="activity">{activityLabel(entry.activity)}</span>}
-      {stretch?.left && (
-        <span className="stretch-handle left" title="Ziehen: früher beginnen oder später" onPointerDown={(event) => stretch.onStart('left', event)} />
-      )}
-      {stretch?.down && (
-        <span
-          className="stretch-handle down"
-          title="Nach unten ziehen: für die Mitarbeiter darunter übernehmen"
-          onPointerDown={(event) => stretch.onStart('down', event)}
-        />
-      )}
-      {stretch?.right && (
-        <span className="stretch-handle right" title="Ziehen: länger oder kürzer" onPointerDown={(event) => stretch.onStart('right', event)} />
-      )}
+      <StretchHandles stretch={stretch} />
       {entry.note && (
         <span className={entry.noteImportant ? 'note important' : 'note'}>
           {entry.noteImportant && <strong className="important-mark">! </strong>}
@@ -147,5 +140,27 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
         </span>
       )}
     </span>
+  )
+}
+
+/** The handles at the ends of the marked stretch: dragged, it starts earlier or later, or goes to the employees below. */
+export function StretchHandles({ stretch }: { stretch: Props['stretch'] }) {
+  if (!stretch) return null
+  return (
+    <>
+      {stretch.left && (
+        <span className="stretch-handle left" title="Ziehen: früher beginnen oder später" onPointerDown={(event) => stretch.onStart('left', event)} />
+      )}
+      {stretch.down && (
+        <span
+          className="stretch-handle down"
+          title="Nach unten ziehen: für die Mitarbeiter darunter übernehmen"
+          onPointerDown={(event) => stretch.onStart('down', event)}
+        />
+      )}
+      {stretch.right && (
+        <span className="stretch-handle right" title="Ziehen: länger oder kürzer" onPointerDown={(event) => stretch.onStart('right', event)} />
+      )}
+    </>
   )
 }

@@ -48,6 +48,7 @@ import {
   allowedActivities,
   defaultActivity,
   entryName,
+  isAbsence,
   isFree,
   isOpen,
   isReservation,
@@ -1049,6 +1050,13 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
         entries: [...current.entries.filter((e) => !keys.has(cellKey(e.employeeId, e.date))), ...saved],
       }
     })
+    // A four-day week: the day account (Planer G) is counted again by the server.
+    const counted = new Set((plan?.employees ?? []).filter((e) => e.dayAccount != null).map((e) => e.id))
+    if (changes.some((change) => counted.has(change.employeeId)))
+      api.plan(year).then(
+        (fresh) => setPlan((current) => current && { ...current, employees: fresh.employees }),
+        () => {},
+      )
   }
 
   /** Saves days and puts the change on the history, to take it back. Rejects with the server's message. */
@@ -1272,9 +1280,9 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
   const paste = async (targets: PasteTarget[]) => {
     if (!clip) return
     // Copied Urlaub or Krank stays away for Planer A; the rest is pasted.
-    const absence = clip.entries.find((entry) => entry.type !== 'Baustelle')
+    const absence = clip.entries.find((entry) => isAbsence(entry.type))
     if (absence && !canAbsence) absenceHint(absence.type as AbsenceType)
-    const entries = canAbsence ? clip.entries : clip.entries.filter((entry) => entry.type === 'Baustelle')
+    const entries = canAbsence ? clip.entries : clip.entries.filter((entry) => !isAbsence(entry.type))
     const message = `${clip.label} in ${targets.length} ${targets.length === 1 ? 'Feld' : 'Felder'} eingefügt.`
     if (entries.length > 0) await save(pasteChanges({ ...clip, entries }, targets, entriesOf, everyone, siteById, isWorkday), message)
     // The notes go into the fields of the employees (not onto a site).
@@ -1310,6 +1318,15 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
     const names = [...new Set(entries.map((entry) => entryName(entry)))].join(' / ')
     await save(changes, `Gelöscht: ${names}.`)
     setMarked(null)
+  }
+
+  /** A four-day week: the day blocked for him; what was planned that day gives way, when confirmed. */
+  const blockDay = (employee: PlanEmployee, date: string, there: Entry[]) => {
+    const work = there.filter((entry) => entry.type === 'Baustelle' && !isFree(entry))
+    if (work.length > 0 && !window.confirm(`${employee.name} ist am ${formatDate(date)} eingeplant: ${work.map(entryName).join(', ')}. Trotzdem blocken? Die Einsätze an diesem Tag werden entfernt.`))
+      return
+    const blocked: DayEntryInput = { type: 'Geblockt', siteId: null, activity: null, startTime: null, endTime: null, note: null, noteImportant: false }
+    save([{ employeeId: employee.id, date, entries: [blocked] }], `${employee.name}: ${formatDate(date)} geblockt.`).catch(fail)
   }
 
   /** Urlaub or Krank as the whole day: what was planned that day gives way. */
@@ -1362,7 +1379,10 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
           ? canAbsence
           : item.kind === 'activity'
             ? canDo(employee, item.activity)
-            : item.kind === 'entry' &&
+            : item.kind === 'entry' && item.entry.type === 'Geblockt'
+              ? // His blocked day moves within his own row only, not onto Urlaub or Krank.
+                item.entry.employeeId === employee.id && item.entry.date !== date && !entriesOf(employee.id, date).some((other) => other.type !== 'Baustelle')
+              : item.kind === 'entry' &&
               !staysPut(item.entry, { employeeId: employee.id, date, siteId: item.entry.siteId }) &&
               (item.entry.activity === null || canDo(employee, item.entry.activity)),
       (item: DragItem) => {
@@ -1390,6 +1410,18 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
         }
         if (item.kind !== 'entry') return
         const { entry } = item
+        // The blocked day moved: the two days change places, his work of that day goes to the day blocked before.
+        if (entry.type === 'Geblockt') {
+          const work = entriesOf(employee.id, date)
+          save(
+            [
+              { employeeId: employee.id, date: entry.date, entries: work.map(toInput) },
+              { employeeId: employee.id, date, entries: [toInput(entry)] },
+            ],
+            `${employee.name}: geblockt jetzt ${formatDate(date)}${work.length > 0 ? `, die Einsätze auf ${formatDate(entry.date)}` : ''}.`,
+          ).catch(fail)
+          return
+        }
         const changes = moveChanges(entry, { employeeId: employee.id, date, siteId: entry.siteId, activity: entry.activity }, entriesOf)
         save(changes, `${entryName(entry)} verschoben: ${employee.name}, ${formatDate(date)}.`).catch(fail)
       },
@@ -2101,6 +2133,7 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
             onCreateSite={createSite}
             onGoToSite={canEdit ? shared.onOpenSite : undefined}
             canAbsence={false}
+            canBlock={canEdit}
             absenceLink={canAbsence}
             onConfirm={async (site, asService) => {
               await api.confirmSite(site.id, asService)
@@ -2322,6 +2355,10 @@ export function PlanPage({ year, phase: chosenPhase = 'Bauphase', canEdit, canAb
                           ]
                         : []),
                       { label: 'Notiz einfügen', onClick: () => setNoteDialog({ employee, date }) },
+                      // A four-day week: a day blocked for him (e.g. a second one in a week, to even out his day account).
+                      ...(canEdit && employee.blockedWeekday && !all.some((entry) => entry.type !== 'Baustelle')
+                        ? [{ label: 'Mitarbeiter blocken (Objektbetreuung)', onClick: () => blockDay(employee, date, all) }]
+                        : []),
                     ]
                   : []
               }

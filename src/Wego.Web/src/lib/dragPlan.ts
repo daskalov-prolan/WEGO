@@ -1,5 +1,5 @@
 import type { DragEvent } from 'react'
-import type { Activity, DayEntryInput, Entry, EntryType } from '../api/types'
+import type { Activity, DayEntryInput, Entry } from '../api/types'
 import { onDay, toInput } from './ui'
 
 /**
@@ -11,7 +11,7 @@ export type DragItem =
   | { kind: 'entry'; entry: Entry }
   | { kind: 'employee'; employeeId: number; name: string }
   | { kind: 'activity'; activity: Activity; label: string }
-  | { kind: 'absence'; type: Exclude<EntryType, 'Baustelle'> }
+  | { kind: 'absence'; type: 'Urlaub' | 'Krank' }
 
 export type DayChange = { employeeId: number; date: string; entries: DayEntryInput[] }
 
@@ -98,7 +98,8 @@ export function moveChanges(entry: Entry, to: MoveTarget, entriesOf: (employeeId
   const moved: DayEntryInput = { ...toInput(entry), siteId: to.siteId, activity: to.activity }
   const sameDay = entry.employeeId === to.employeeId && entry.date === to.date
   const rest = entriesOf(entry.employeeId, entry.date).filter((other) => other.id !== entry.id)
-  const target = sameDay ? rest : entriesOf(to.employeeId, to.date)
+  // Work moved onto his blocked day: he works that day, the block gives way.
+  const target = sameDay ? rest : entriesOf(to.employeeId, to.date).filter((other) => entry.type !== 'Baustelle' || other.type !== 'Geblockt')
   const there =
     entry.type === 'Baustelle' && to.siteId !== null && target.some((other) => other.type === 'Baustelle' && other.siteId === to.siteId)
   const joined = [...target.map(toInput), ...(there ? [] : [onDay(moved, target)])]

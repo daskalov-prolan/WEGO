@@ -27,6 +27,11 @@ public enum EntryType
     Baustelle = 0,
     Urlaub = 1,
     Krank = 2,
+    /// <summary>
+    /// The day the employee does not work here (e.g. a four-day week, see <see cref="Employee.BlockedWeekday"/>):
+    /// "Mitarbeiter geblockt" in the plan, "Objektbetreuung" in his own.
+    /// </summary>
+    Geblockt = 3,
 }
 
 /// <summary>
@@ -56,7 +61,20 @@ public class Employee
     /// <summary>Shown as a column in the plan. Office staff with a login only can be hidden.</summary>
     public bool ShowInPlan { get; set; } = true;
 
+    /// <summary>For a five-day week; with a <see cref="BlockedWeekday"/> it is taken as four fifths.</summary>
     public int VacationDaysPerYear { get; set; } = 30;
+
+    /// <summary>
+    /// A four-day week: the weekday he does not work here (e.g. Friday), blocked in the plan each week. The planner
+    /// may move it to another day of a week; a week without one counts on his day account (see BlockedDays).
+    /// </summary>
+    public DayOfWeek? BlockedWeekday { get; set; }
+
+    /// <summary>The Monday from which the weeks count on the day account.</summary>
+    public DateOnly? BlockedSince { get; set; }
+
+    /// <summary>Up to this day the blocked days are entered in the plan; later ones are entered when it comes near.</summary>
+    public DateOnly? BlockedFilledUntil { get; set; }
 
     /// <summary>The secret of his calendar link: his own appointments for Apple, Google or Outlook to subscribe to.</summary>
     public string? CalendarToken { get; set; }

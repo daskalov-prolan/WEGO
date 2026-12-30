@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import { api, UNAUTHORIZED_EVENT } from './api/client'
-import { setActivities } from './lib/activities'
+import { setActivities, setOwnEmployee } from './lib/activities'
 import { canPlanRole } from './lib/roles'
 import type { User } from './api/types'
 import { AppShell } from './components/AppShell'
@@ -43,6 +43,8 @@ export default function App() {
   // The activities are kept under Verwaltung: loaded once signed in, and again when they change there.
   const [activities, setActivitiesVersion] = useState(0)
   const signedIn = Boolean(user && !user.mustChangePassword)
+  // His own blocked day reads "Objektbetreuung" (see typeName); set before the pages are drawn.
+  setOwnEmployee(user ? user.id : null)
 
   useEffect(() => {
     api.me().then(

@@ -297,7 +297,7 @@ public static class CalendarEndpoints
             if (OfferEndpoints.IsFree(e)) continue;
             string summary;
             string? location = null;
-            if (e.Type != EntryType.Baustelle) summary = e.Type.ToString();
+            if (e.Type != EntryType.Baustelle) summary = e.Type == EntryType.Geblockt ? BlockedDays.OwnName : e.Type.ToString();
             else if (e.Site is { } site)
             {
                 var label = e.Activity is { } a && labels.TryGetValue(a, out var l) ? l : null;

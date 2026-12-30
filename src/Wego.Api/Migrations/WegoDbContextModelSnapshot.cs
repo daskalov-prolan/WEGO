@@ -187,6 +187,15 @@ namespace Wego.Api.Migrations
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("BlockedFilledUntil")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("BlockedSince")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("BlockedWeekday")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CalendarToken")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");

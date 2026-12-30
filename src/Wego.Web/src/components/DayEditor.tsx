@@ -15,7 +15,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { messageOf } from '../api/client'
 import type { Activity, DayEntryInput, Entry, EntryType, MeetingWeek, PlanEmployee, Site, SiteInput } from '../api/types'
-import { activityLabel, allowedActivities, defaultActivity, entryStyle, isFree, isOpen, onlyHalfDay } from '../lib/activities'
+import { activityLabel, allowedActivities, defaultActivity, entryStyle, isAbsence, isFree, isOpen, onlyHalfDay, typeName } from '../lib/activities'
 import { formatDateLong, formatTimeRange, HALF_DAYS, WHOLE_DAY } from '../lib/dates'
 import { emptySite } from '../lib/sites'
 import { Sheet } from './Sheet'
@@ -31,6 +31,8 @@ interface Props {
   onCreateSite: (input: SiteInput) => Promise<Site>
   /** Planners: goes to the page of a site (the day is left without saving). */
   onGoToSite?: (siteId: number) => void
+  /** A planner: a day of an employee with a four-day week may be blocked for him. */
+  canBlock?: boolean
   /** Urlaub and Krank are for Planer G: without it such a row stays as it is. */
   canAbsence?: boolean
   /** Planer G: Urlaub and Krank are changed under Verwaltung, a link leads there. */
@@ -254,7 +256,7 @@ export function DayEditor(props: Props) {
     )
 
   // Urlaub and Krank rows that may not be changed here (see canAbsence).
-  const kept = (current: Row[]) => (canAbsence ? [] : current.filter((row) => row.type !== 'Baustelle'))
+  const kept = (current: Row[]) => (canAbsence ? [] : current.filter((row) => isAbsence(row.type)))
 
   // The day in two halves: the first two site rows get the times (a missing second row is added for the
   // next site); vacation or sick rows go (if allowed), half a day is work on sites.
@@ -341,6 +343,22 @@ export function DayEditor(props: Props) {
                   </Tooltip>
                 </>
               )}
+              {/* A four-day week: the day blocked for him (e.g. the blocked day moved here, also on the smart board). */}
+              {props.canBlock && employee.blockedWeekday && !rows.some((row) => row.type !== 'Baustelle') && (
+                <Tooltip label="4-Tage-Woche: dieser Tag wird für ihn geblockt (Objektbetreuung)">
+                  <Button
+                    size="sm"
+                    variant="default"
+                    className="block-day-button"
+                    onClick={() => {
+                      if (rows.some((row) => row.type === 'Baustelle' && row.siteId !== null) && !window.confirm('Die Einsätze an diesem Tag werden entfernt. Trotzdem blocken?')) return
+                      setRows([emptyRow('Geblockt')])
+                    }}
+                  >
+                    Mitarbeiter blocken
+                  </Button>
+                </Tooltip>
+              )}
             </Group>
           </Group>
           {rows.length === 0 && (
@@ -368,7 +386,7 @@ export function DayEditor(props: Props) {
                       role="button" tabIndex={0} aria-label={`Eintrag ${index + 1} aufklappen`}
                       onClick={() => update(index, { collapsed: false })}
                       onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') update(index, { collapsed: false }) }}>
-                      {index + 1} · {row.type === 'Baustelle' ? rowTitle(row) : row.type}
+                      {index + 1} · {row.type === 'Baustelle' ? rowTitle(row) : typeName({ type: row.type, employeeId: employee.id })}
                     </Text>
                     <Group gap={4} wrap="nowrap">
                       <Text size="sm" className="day-row-time">
@@ -377,7 +395,7 @@ export function DayEditor(props: Props) {
                       <ActionIcon variant="subtle" radius="xl" size="sm" aria-label={`Eintrag ${index + 1} aufklappen`} onClick={() => update(index, { collapsed: false })}>
                         ▼
                       </ActionIcon>
-                      {(row.type === 'Baustelle' || canAbsence) && (
+                      {(!isAbsence(row.type) || canAbsence) && (
                         <CloseButton size="sm" aria-label={`Eintrag ${index + 1} entfernen`}
                           onClick={() => setRows((current) => current.filter((_, i) => i !== index))} />
                       )}
@@ -393,7 +411,7 @@ export function DayEditor(props: Props) {
               <Stack gap={6}>
                 <Group justify="space-between" wrap="nowrap">
                   <Text fw={700} size="sm" className="day-row-title">
-                    {index + 1} · {row.type === 'Baustelle' ? rowTitle(row) : row.type}
+                    {index + 1} · {row.type === 'Baustelle' ? rowTitle(row) : typeName({ type: row.type, employeeId: employee.id })}
                   </Text>
                   <Group gap={4} wrap="nowrap">
                     <Tooltip label="Zuklappen">
@@ -401,7 +419,7 @@ export function DayEditor(props: Props) {
                         ▲
                       </ActionIcon>
                     </Tooltip>
-                    {(row.type === 'Baustelle' || canAbsence) && (
+                    {(!isAbsence(row.type) || canAbsence) && (
                       <CloseButton
                         aria-label={`Eintrag ${index + 1} entfernen`}
                         onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
@@ -410,7 +428,7 @@ export function DayEditor(props: Props) {
                   </Group>
                 </Group>
                 {/* Urlaub and Krank are changed under Verwaltung, not here. */}
-                {row.type !== 'Baustelle' && !canAbsence && (
+                {isAbsence(row.type) && !canAbsence && (
                   <Text size="xs" c="dimmed">
                     Urlaub und Krank werden unter Verwaltung → Abwesenheiten eingetragen
                     {props.absenceLink ? (
@@ -478,6 +496,9 @@ export function DayEditor(props: Props) {
                     required={row.activity === null}
                   />
                 )}
+                {/* A blocked day is the whole day: no times. */}
+                {row.type !== 'Geblockt' && (
+                <>
                 <Group grow gap="xs">
                   <TimeSelect
                     label="von"
@@ -519,6 +540,8 @@ export function DayEditor(props: Props) {
                     </Button>
                   )}
                 </Group>
+                </>
+                )}
                 <Group gap="sm" align="center" wrap="nowrap">
                   <TextInput
                     aria-label="Notiz"

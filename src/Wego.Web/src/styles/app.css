@@ -1946,11 +1946,13 @@ a:hover {
   opacity: 0.5;
 }
 
-/* An entry marked by a click, and the handles at the ends of its stretch. */
-.chip {
+/* An entry marked by a click, and the handles at the ends of its stretch (the short form of the month as well). */
+.chip,
+.cell-compact {
   position: relative;
 }
 
+.cell-compact.marked,
 .chip.marked {
   outline: 2px solid var(--wego-teal-dark);
   outline-offset: 1px;
@@ -1958,6 +1960,7 @@ a:hover {
 }
 
 /* The entries of the site searched for in the plan. */
+.cell-compact.found,
 .chip.found {
   outline: 3px solid var(--wego-red);
   outline-offset: 1px;
@@ -5025,4 +5028,33 @@ html.plan-full .shell-nav {
 /* The photos of a service call on its page, above the tabs. */
 .site-page-photos {
   margin-bottom: 20px;
+}
+
+/* A blocked day (four-day week): grey and hatched, so that it is not taken for work or vacation. */
+.timeline .chip.chip-geblockt,
+.timeline .cell-compact.compact-geblockt,
+.chip.chip-geblockt {
+  background: repeating-linear-gradient(135deg, #e4e9eb 0 6px, #d3dadd 6px 12px);
+  border-left-color: #3d4b50;
+  color: #3d4b50;
+  font-style: italic;
+}
+
+/* Planer G: the day account of a four-day week beside the name in the plan. */
+.day-account {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #3d4b50;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+/* Without a name it keeps the height of an entry. */
+.chip.chip-geblockt,
+.cell-compact.compact-geblockt {
+  min-height: 24px;
 }

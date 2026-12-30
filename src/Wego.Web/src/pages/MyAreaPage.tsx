@@ -73,6 +73,17 @@ export function MyAreaPage({ user }: { user: User }) {
             <Stat value={days(vacation.used)} label={`verbraucht bzw. eingeplant (davon ${days(vacation.taken)} schon genommen)`} tone="red" />
             <Stat value={days(vacation.remaining)} label="noch verfügbar" negative={vacation.remaining < 0} tone="filled" />
           </SimpleGrid>
+          {/* A four-day week: the days of the Objektbetreuung still owed to him (or taken more). */}
+          {vacation.dayAccount != null && (
+            <Text size="sm" mb="lg" className="my-day-account">
+              Tageskonto Objektbetreuung: <b>{vacation.dayAccount > 0 ? `+${vacation.dayAccount}` : vacation.dayAccount}</b>{' '}
+              {vacation.dayAccount === 0
+                ? '(ausgeglichen)'
+                : vacation.dayAccount > 0
+                  ? `(${vacation.dayAccount} ${vacation.dayAccount === 1 ? 'Tag' : 'Tage'} noch gut)`
+                  : `(${-vacation.dayAccount} ${vacation.dayAccount === -1 ? 'Tag' : 'Tage'} mehr genommen)`}
+            </Text>
+          )}
 
           <Title order={4} mb="xs" className="section-heading">
             Wann

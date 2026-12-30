@@ -373,7 +373,7 @@ public static class OfferEndpoints
 
     private static string Describe(PlanEntry e, IReadOnlyDictionary<string, string> labels)
     {
-        var what = e.Type != EntryType.Baustelle ? e.Type.ToString()
+        var what = e.Type != EntryType.Baustelle ? BlockedDays.Name(e.Type)
             : e.Site?.Name ?? (e.Activity is { } a && labels.TryGetValue(a, out var label) ? label : "einen Eintrag");
         return e.StartTime is { } start && e.EndTime is { } end ? $"{what} ({start:HH\\:mm}–{end:HH\\:mm})" : $"{what} (ganzer Tag)";
     }

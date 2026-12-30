@@ -17,6 +17,7 @@ export function toEmployeeInput(employee: Employee): EmployeeInput {
     mainActivity: employee.mainActivity,
     additionalActivities: employee.additionalActivities ?? [],
     region: employee.region ?? null,
+    blockedWeekday: employee.blockedWeekday ?? 0,
   }
 }
 
