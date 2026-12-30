@@ -1,6 +1,7 @@
 /** Handwerker read the plan; Planer A plan; Planer G may do everything (employees, administration). */
 export type Role = 'Handwerker' | 'PlanerA' | 'PlanerG'
-export type EntryType = 'Baustelle' | 'Urlaub' | 'Krank'
+/** Geblockt: the day off of a four-day week ("Mitarbeiter geblockt", for himself "Objektbetreuung"). */
+export type EntryType = 'Baustelle' | 'Urlaub' | 'Krank' | 'Geblockt'
 /** The key of an activity (e.g. 'Sanitaer'); the activities themselves are kept under Verwaltung. */
 export type Activity = string
 
@@ -393,6 +394,10 @@ export interface PlanEmployee extends NamedItem {
   isCraftsman?: boolean
   /** The birthday, day and month: "MM-DD"; marked in the plan. */
   birthday?: string | null
+  /** A four-day week: the weekday blocked (1 Monday … 5 Friday), or none. */
+  blockedWeekday?: number | null
+  /** Planer G: the days still to be blocked for him (a week without a blocked day adds one). */
+  dayAccount?: number | null
 }
 
 /** Where a site is on the map. */
@@ -408,7 +413,7 @@ export interface SiteMapLocations {
   pending: number
 }
 
-export type AbsenceType = Exclude<EntryType, 'Baustelle'>
+export type AbsenceType = 'Urlaub' | 'Krank'
 
 /** Urlaub or Krank over working days one after the other (weekends and public holidays in between belong to it). */
 export interface Absence {
@@ -451,6 +456,8 @@ export interface MyVacation {
   taken: number
   remaining: number
   blocks: VacationBlock[]
+  /** A four-day week: the days still to be blocked for the Objektbetreuung. */
+  dayAccount?: number | null
 }
 
 /** Planer G: the vacation of one employee, as they see it in "Mein Bereich". */
@@ -642,6 +649,8 @@ export interface Employee {
   birthDate?: string | null
   /** Planners: the region of their enquiries, for the tours of visits. */
   region?: string | null
+  /** A four-day week: the weekday he does not work here (1 Monday … 5 Friday), blocked in the plan. */
+  blockedWeekday?: number | null
 }
 
 /** An employee in the list for everybody: no login, no wage; of the date of birth only day and month. */
@@ -676,4 +685,6 @@ export interface EmployeeInput {
   additionalActivities?: Activity[]
   /** Planners: the region of their enquiries (Karow, Reinickendorf). */
   region?: string | null
+  /** A four-day week: the weekday blocked (1 Monday … 5 Friday), 0 none; left out it stays as it is. */
+  blockedWeekday?: number
 }

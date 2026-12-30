@@ -37,7 +37,7 @@ public static class AbsenceEndpoints
             var from = new DateOnly(year, 1, 1);
             var to = new DateOnly(year, 12, 31);
             var entries = await db.PlanEntries.AsNoTracking().Include(e => e.Employee)
-                .Where(e => e.Type != EntryType.Baustelle && e.Date >= from && e.Date <= to)
+                .Where(e => (e.Type == EntryType.Urlaub || e.Type == EntryType.Krank) && e.Date >= from && e.Date <= to)
                 .OrderBy(e => e.EmployeeId).ThenBy(e => e.Date)
                 .ToListAsync();
             return Results.Ok(Stretches(entries).OrderBy(a => a.From).ThenBy(a => a.EmployeeName).ToList());
@@ -83,7 +83,8 @@ public static class AbsenceEndpoints
                 new { input.Type, input.From, input.To, Days = days.Count });
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
-            return Results.Ok(new { days = days.Count, removedSites = planned.Count });
+            // His blocked weekday (four-day week) is no working day of his.
+            return Results.Ok(new { days = days.Count(d => BlockedDays.UsesVacation(employee.BlockedWeekday, d)), removedSites = planned.Count });
         });
 
         group.MapPost("/remove", async (AbsenceRange range, ClaimsPrincipal user, WegoDbContext db) =>
@@ -100,7 +101,7 @@ public static class AbsenceEndpoints
 
     private static string? Check(EntryType type, DateOnly from, DateOnly to)
     {
-        if (type == EntryType.Baustelle || !Enum.IsDefined(type)) return "Bitte Urlaub oder Krank wählen.";
+        if (type is not (EntryType.Urlaub or EntryType.Krank)) return "Bitte Urlaub oder Krank wählen.";
         if (to < from) return "Das Ende darf nicht vor dem Beginn liegen.";
         if (to.DayNumber - from.DayNumber >= MaxDays) return "Höchstens ein Jahr auf einmal.";
         return null;
@@ -122,6 +123,10 @@ public static class AbsenceEndpoints
         DayOfWeek.Friday => "Fr", DayOfWeek.Saturday => "Sa", _ => "So",
     };
 
+    /// <summary>A working day of his: not his blocked weekday (four-day week).</summary>
+    private static bool Counts(PlanEntry entry) =>
+        IsWorkDay(entry.Date) && BlockedDays.UsesVacation(entry.Employee.BlockedWeekday, entry.Date);
+
     /// <summary>The entries (of one employee after the other, by date) joined into stretches.</summary>
     private static IEnumerable<AbsenceDto> Stretches(IEnumerable<PlanEntry> entries)
     {
@@ -133,12 +138,12 @@ public static class AbsenceEndpoints
                 && WorkDays(current.To.AddDays(1), entry.Date.AddDays(-1)).All(_ => false);
             if (follows && entry.Date > current!.To)
             {
-                current = current with { To = entry.Date, WorkDays = current.WorkDays + (IsWorkDay(entry.Date) ? 1 : 0) };
+                current = current with { To = entry.Date, WorkDays = current.WorkDays + (Counts(entry) ? 1 : 0) };
                 continue;
             }
             if (follows) continue;
             if (current is not null) yield return current;
-            current = new AbsenceDto(entry.EmployeeId, entry.Employee.Name, entry.Type, entry.Date, entry.Date, IsWorkDay(entry.Date) ? 1 : 0);
+            current = new AbsenceDto(entry.EmployeeId, entry.Employee.Name, entry.Type, entry.Date, entry.Date, Counts(entry) ? 1 : 0);
         }
         if (current is not null) yield return current;
     }

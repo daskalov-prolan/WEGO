@@ -13,7 +13,7 @@ import { ActivityIcon } from '../components/ActivityIcon'
 import { MySiteDetails } from '../components/MySiteDetails'
 import { formatAddress } from '../lib/sites'
 import { addDays, CURRENT_YEAR, formatDateLong, formatDayTime, isoWeek, PLAN_YEARS, todayIso, weekOf } from '../lib/dates'
-import { activityLabel, entryStyle, freeGaps, isFree } from '../lib/activities'
+import { activityLabel, entryStyle, freeGaps, isFree, typeName } from '../lib/activities'
 import { jumpTo } from '../lib/jump'
 import { holidaysByDate, useSwipe } from '../lib/ui'
 import { HOME_EVENT } from '../lib/home'
@@ -577,7 +577,7 @@ export function MyPlanPage({ year, user, onYearChange }: Props) {
                     return (
                       <div className="my-entry" key={entry.id} style={{ ...entryStyle(entry), order: byTime(entry.startTime) }}>
                         <span className="where">
-                          <ActivityIcon type={entry.type} size={15} /> {entry.type}
+                          <ActivityIcon type={entry.type} size={15} /> {typeName(entry)}
                         </span>
                       </div>
                     )

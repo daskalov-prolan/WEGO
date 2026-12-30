@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { Activity, ActivityDef, Entry, SiteStatus } from '../api/types'
+import type { Activity, ActivityDef, Entry, EntryType, SiteStatus } from '../api/types'
 import { formatTimeRange, HALF_DAYS, WHOLE_DAY } from './dates'
 
 export interface Colours {
@@ -152,6 +152,8 @@ export const FREE: Colours = { background: '#9fd4a6', tint: '#e2f2e4', edge: '#3
 /** Urlaub and Krank are yellow, as in the Excel sheet. */
 /** Urlaub and Krank: light yellow with black writing. */
 export const ABSENCE: Colours = { background: '#f7de6e', tint: '#f7de6e', edge: '#000000' }
+/** A blocked day (four-day week): grey, hatched in the plan. */
+export const BLOCKED: Colours = { background: '#c9d1d4', tint: '#e4e9eb', edge: '#3d4b50' }
 /** Feiertage are green, school holidays a lighter green. */
 export const PUBLIC_HOLIDAY: Colours = { background: '#5cc46a', tint: '#d9f2dc', edge: '#2e9e3e' }
 export const SCHOOL_HOLIDAY: Colours = { background: '#d3f0d6', tint: '#eef9ef', edge: '#8fd29a' }
@@ -235,14 +237,30 @@ export function freeGaps(
   return gaps.map((gap) => HALF_DAYS.find((half) => nearly(gap, half)) ?? gap)
 }
 
+/** The signed-in employee: his own blocked day is his "Objektbetreuung". */
+let ownEmployeeId: number | null = null
+export const setOwnEmployee = (id: number | null) => {
+  ownEmployeeId = id
+}
+
+/** Urlaub or Krank: entered under Verwaltung by Planer G. */
+export const isAbsence = (type: EntryType) => type === 'Urlaub' || type === 'Krank'
+
+/** The name of an entry without a site: Urlaub, Krank, or the blocked day (for himself "Objektbetreuung"). */
+export function typeName(entry: { type: EntryType; employeeId?: number }): string {
+  if (entry.type !== 'Geblockt') return entry.type
+  return entry.employeeId !== undefined && entry.employeeId === ownEmployeeId ? 'Objektbetreuung' : 'Mitarbeiter geblockt'
+}
+
 /** What an entry is called in the plan: its site, or (planned before the site is known) its activity. */
-export function entryName(entry: Pick<Entry, 'type' | 'activity' | 'siteName'>): string {
-  if (entry.type !== 'Baustelle') return entry.type
+export function entryName(entry: Pick<Entry, 'type' | 'activity' | 'siteName'> & Partial<Pick<Entry, 'employeeId'>>): string {
+  if (entry.type !== 'Baustelle') return typeName(entry)
   if (isFree(entry)) return 'verfügbar'
   return entry.siteName ?? activityLabel(entry.activity) ?? ''
 }
 
 function colours(entry: Pick<Entry, 'type' | 'activity'> & Partial<Pick<Entry, 'siteName'>>): Colours {
+  if (entry.type === 'Geblockt') return BLOCKED
   if (entry.type !== 'Baustelle') return ABSENCE
   // Only a saved entry is free; a row being edited (no site name known) keeps the colour of its activity.
   if (entry.siteName === null && isFree({ ...entry, siteName: null })) return FREE
@@ -258,13 +276,13 @@ export function entryStyle(entry: Pick<Entry, 'type' | 'activity'> & Partial<Pic
   const found = colours(entry)
   const { background, tint, edge } = found
   // Activities and the free half (verfügbar); Urlaub, Krank and entries without activity stay light.
-  const filled = found !== ABSENCE && found !== NO_ACTIVITY
+  const filled = found !== ABSENCE && found !== NO_ACTIVITY && found !== BLOCKED
   return {
     '--entry-bg': tint,
     '--entry-strong': background,
     '--entry-color': edge,
     ...(filled ? { '--entry-fill': background, '--entry-text': found === FREE ? '#000000' : textOfActivity(entry.activity) } : {}),
-    ...(found === ABSENCE ? { '--entry-text': ABSENCE.edge } : {}),
+    ...(found === ABSENCE || found === BLOCKED ? { '--entry-text': found.edge } : {}),
   } as CSSProperties
 }
 
@@ -280,8 +298,8 @@ export function isReservation(
 }
 
 /** Tooltip text: customer and activity, or Urlaub / Krank. */
-export function entryTitle(entry: Pick<Entry, 'type' | 'activity' | 'siteName'> & Partial<Pick<Entry, 'startTime' | 'endTime'>>): string {
-  if (entry.type !== 'Baustelle') return entry.type
+export function entryTitle(entry: Pick<Entry, 'type' | 'activity' | 'siteName'> & Partial<Pick<Entry, 'startTime' | 'endTime' | 'employeeId'>>): string {
+  if (entry.type !== 'Baustelle') return typeName(entry)
   if (isFree(entry)) return 'verfügbar: noch keine Baustelle'
   const activity = activityLabel(entry.activity)
   if (!entry.siteName) return activity ? `${activity} (Baustelle noch offen)` : ''

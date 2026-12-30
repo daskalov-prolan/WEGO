@@ -79,7 +79,7 @@ interface Props {
 /** A small sign for an activity (or for Urlaub), shown at the start of an entry. */
 export function ActivityIcon({ activity, type = 'Baustelle', size = 12 }: Props) {
   const key = type === 'Baustelle' ? activity : type
-  if (!key || key === 'Krank') return null
+  if (!key || key === 'Krank' || key === 'Geblockt') return null
   return (
     <svg
       className="activity-icon"

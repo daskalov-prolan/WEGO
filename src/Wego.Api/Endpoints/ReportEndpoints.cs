@@ -73,7 +73,7 @@ public static class ReportEndpoints
         {
             var (from, to) = YearRange(year);
             var absences = await db.PlanEntries.AsNoTracking()
-                .Where(e => e.Type != EntryType.Baustelle && e.Date >= from && e.Date <= to)
+                .Where(e => (e.Type == EntryType.Urlaub || e.Type == EntryType.Krank) && e.Date >= from && e.Date <= to)
                 .ToListAsync();
             var byEmployee = absences.ToLookup(e => e.EmployeeId);
 
@@ -98,9 +98,10 @@ public static class ReportEndpoints
     private static VacationDto ToVacation(Employee employee, IEnumerable<PlanEntry> entries)
     {
         var list = entries.ToList();
-        var used = CountWeekdays(list, EntryType.Urlaub);
-        return new VacationDto(employee.Id, employee.Name, employee.VacationDaysPerYear, used,
-            employee.VacationDaysPerYear - used, CountWeekdays(list, EntryType.Krank));
+        // His blocked weekday (four-day week) uses up no vacation day; the days of the year are four fifths then.
+        var used = CountWeekdays(list.Where(e => BlockedDays.UsesVacation(employee.BlockedWeekday, e.Date)), EntryType.Urlaub);
+        var entitlement = BlockedDays.Entitlement(employee);
+        return new VacationDto(employee.Id, employee.Name, entitlement, used, entitlement - used, CountWeekdays(list, EntryType.Krank));
     }
 
     // Saturdays, Sundays and the public holidays of Berlin do not use up vacation days.

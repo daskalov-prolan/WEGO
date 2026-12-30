@@ -259,7 +259,7 @@ public static class MeetingEndpoints
         bool Closed(DateOnly d) => off.Contains(d) || closures.Any(c => c.StartDate <= d && d <= c.EndDate);
         var people = meetings.SelectMany(m => m.Participants.Select(p => p.EmployeeId)).Distinct().ToList();
         var away = (await db.PlanEntries.AsNoTracking()
-                .Where(e => (e.Type == EntryType.Urlaub || e.Type == EntryType.Krank) && people.Contains(e.EmployeeId)
+                .Where(e => (e.Type == EntryType.Urlaub || e.Type == EntryType.Krank || e.Type == EntryType.Geblockt) && people.Contains(e.EmployeeId)
                     && e.Date >= wideFrom && e.Date <= wideTo)
                 .Select(e => new { e.EmployeeId, e.Date }).ToListAsync())
             .Select(e => (e.EmployeeId, e.Date)).ToHashSet();

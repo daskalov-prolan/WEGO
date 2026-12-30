@@ -476,7 +476,7 @@ function Compact({
       style={entryStyle(first)}
       // A click marks its first entry, as on the whole card of the week.
       data-entry-id={first.id}
-      {...dragSource({ kind: 'entry', entry: first }, draggable && first.type === 'Baustelle')}
+      {...dragSource({ kind: 'entry', entry: first }, draggable && (first.type === 'Baustelle' || first.type === 'Geblockt'))}
       {...drop}
     >
       <span className="compact-name" onClick={onTextClick}>
@@ -708,7 +708,7 @@ const EmployeeCell = memo(function EmployeeCell(cell: EmployeeCellProps) {
         {first && (
           <Compact
             entries={entries}
-            text={visits && isVisit(first) ? `Besichtigung · ${customers(visits.visits.length)}` : (serviceName(entryName(first)) ?? entryName(first))}
+            text={visits && isVisit(first) ? `Besichtigung · ${customers(visits.visits.length)}` : first.type === 'Geblockt' ? '' : (serviceName(entryName(first)) ?? entryName(first))}
             dimmed={!cell.dimmed.includes('0')}
             reserved={cell.reserved[0] === '1'}
             onTextClick={cell.marks ? undefined : (event) => first.siteId !== null && openSite(first.siteId, event)}
@@ -798,6 +798,12 @@ export function TimelineMatrix(props: MatrixProps) {
         <tr key={employee.id}>
           <th className="employee" scope="row" title={employee.name}>
             <EmployeeName employee={employee} link={linkNames} label={names.get(employee.id)} />
+            {/* Planer G: the day account of a four-day week (days still to be blocked for the Objektbetreuung). */}
+            {employee.dayAccount != null && employee.dayAccount !== 0 && (
+              <span className="day-account" title={`Tageskonto Objektbetreuung: ${employee.dayAccount > 0 ? `noch ${employee.dayAccount} ${employee.dayAccount === 1 ? 'Tag' : 'Tage'} zu blocken` : `${-employee.dayAccount} ${employee.dayAccount === -1 ? 'Tag' : 'Tage'} zu viel geblockt`}`}>
+                {employee.dayAccount > 0 ? `+${employee.dayAccount}` : employee.dayAccount}
+              </span>
+            )}
           </th>
           {liveStart > 0 && <td colSpan={liveStart} className="live-gap" />}
           {days.slice(liveStart, liveEnd).map((day, index) => {

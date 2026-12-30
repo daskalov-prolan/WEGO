@@ -1,6 +1,6 @@
 import type { MouseEvent, PointerEvent } from 'react'
 import type { Activity, Entry } from '../api/types'
-import { activityLabel, serviceName, tentativeName, entryName, entryStyle, entryTitle, isFree, isMarkedStep } from '../lib/activities'
+import { activityLabel, serviceName, tentativeName, entryName, entryStyle, entryTitle, isFree, isMarkedStep, typeName } from '../lib/activities'
 import { ActivityIcon } from './ActivityIcon'
 import { ServiceIcon } from './ServiceIcon'
 import { serviceDescription } from '../lib/siteInfo'
@@ -89,7 +89,7 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
   const siteId = entry.siteId
   return (
     <span
-      className={[className, draggable && entry.type === 'Baustelle' ? 'drag-source' : '', marked ? 'marked' : '', found ? 'found' : '', clash ? 'overlap' : ''].filter(Boolean).join(' ')}
+      className={[className, draggable && (entry.type === 'Baustelle' || entry.type === 'Geblockt') ? 'drag-source' : '', marked ? 'marked' : '', found ? 'found' : '', clash ? 'overlap' : ''].filter(Boolean).join(' ')}
       style={entryStyle(entry)}
       // With a note, pointing at the entry shows the note; otherwise who does what (the customer is on the chip already).
       title={
@@ -100,7 +100,7 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
           : entryTitle({ ...entry, siteName: entry.employeeName.split(' ')[0] }))
       }
       data-entry-id={entry.id}
-      {...dragSource({ kind: 'entry', entry }, draggable && entry.type === 'Baustelle')}
+      {...dragSource({ kind: 'entry', entry }, draggable && (entry.type === 'Baustelle' || entry.type === 'Geblockt'))}
       {...drop}
     >
       <span className="chip-line">
@@ -114,8 +114,11 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
           )}
           {label !== undefined ? (
             label
+          ) : entry.type === 'Geblockt' ? (
+            // A blocked day: only grey and hatched in the plan, its name in the tooltip.
+            ''
           ) : entry.type !== 'Baustelle' ? (
-            entry.type
+            typeName(entry)
           ) : onSiteClick && siteId !== null ? (
             <span className="site-link" role="link" onClick={(event) => onSiteClick(siteId, event)}>
               <SiteName name={entry.siteName ?? ''} activity={entry.activity} siteId={siteId} />

@@ -1340,6 +1340,76 @@ public class PlanApiTests(WegoApiFactory factory) : IClassFixture<WegoApiFactory
         Assert.Equal(JsonValueKind.Null, kept.GetProperty("activity").ValueKind);
     }
 
+    [Fact]
+    public async Task A_four_day_week_blocks_a_day_each_week_counts_the_weeks_without_and_four_fifths_of_the_vacation()
+    {
+        var g = await LoginAsync(WegoApiFactory.PlanerUserName, WegoApiFactory.PlanerPassword);
+        var id = await CreateEmployeeAsync(g, "Vier Tage", "viertage", "viertage-pw-1");
+        var a = await CreateEmployeeAsync(g, "Planer Vier", "planer.vier", "planer-vier-pw-1", role: "PlanerA");
+        var profile = (await g.GetFromJsonAsync<JsonElement[]>("/api/employees"))!.Single(e => e.GetProperty("id").GetInt32() == id);
+        var input = JsonSerializer.Deserialize<Dictionary<string, object?>>(profile.GetRawText())!;
+        input["blockedWeekday"] = 6;
+        Assert.Equal(HttpStatusCode.BadRequest, (await g.PutAsJsonAsync($"/api/employees/{id}", input)).StatusCode);
+        input["blockedWeekday"] = 5;
+        Assert.Equal(HttpStatusCode.OK, (await g.PutAsJsonAsync($"/api/employees/{id}", input)).StatusCode);
+
+        var year = DateTime.Today.Year + 1;
+        async Task<JsonElement> Plan(HttpClient who) => await who.GetFromJsonAsync<JsonElement>($"/api/plan?year={year}");
+        List<string> Blocked(JsonElement plan) => plan.GetProperty("entries").EnumerateArray()
+            .Where(e => e.GetProperty("employeeId").GetInt32() == id && e.GetProperty("type").GetString() == "Geblockt")
+            .Select(e => e.GetProperty("date").GetString()!).ToList();
+        int? Account(JsonElement plan) => plan.GetProperty("employees").EnumerateArray().Single(e => e.GetProperty("id").GetInt32() == id)
+            .GetProperty("dayAccount") is { ValueKind: JsonValueKind.Number } n ? n.GetInt32() : null;
+
+        // Every Friday of next year, but not Good Friday.
+        var plan = await Plan(g);
+        var fridays = Blocked(plan);
+        Assert.All(fridays, d => Assert.Equal(DayOfWeek.Friday, DateOnly.Parse(d).DayOfWeek));
+        var goodFriday = Wego.Api.Data.BerlinHolidays.EasterSunday(year).AddDays(-2).ToString("yyyy-MM-dd");
+        Assert.DoesNotContain(goodFriday, fridays);
+        Assert.True(fridays.Count >= 50);
+        Assert.Equal(0, Account(plan));
+
+        // Planer A moves it to the Wednesday of a week, and in another week takes it away: the account counts one.
+        var friday = DateOnly.Parse(fridays[2]);
+        var planner = await LoginAsync("planer.vier", "planer-vier-pw-1");
+        var moved = await planner.PutAsJsonAsync("/api/plan/batch", new object[]
+        {
+            new { employeeId = id, date = friday.ToString("yyyy-MM-dd"), entries = Array.Empty<object>() },
+            new { employeeId = id, date = friday.AddDays(-2).ToString("yyyy-MM-dd"), entries = new object[] { new { type = "Geblockt", startTime = "07:00:00", endTime = "16:00:00" } } },
+        });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await moved.Content.ReadFromJsonAsync<JsonElement>())[0].GetProperty("startTime").ValueKind);
+        Assert.Equal(0, Account(await Plan(g)));
+        Assert.Equal(HttpStatusCode.OK, (await planner.PutAsJsonAsync($"/api/plan/{id}/{fridays[3]}", Array.Empty<object>())).StatusCode);
+        Assert.Equal(1, Account(await Plan(g)));
+        // Planer A does not see the account; a second day blocked in a week takes it back.
+        Assert.Null(Account(await Plan(planner)));
+        var second = DateOnly.Parse(fridays[4]).AddDays(-1).ToString("yyyy-MM-dd");
+        await planner.PutAsJsonAsync($"/api/plan/{id}/{second}", new object[] { new { type = "Geblockt" } });
+        Assert.Equal(0, Account(await Plan(g)));
+
+        // Vacation over a week with its Friday: four days; 30 days of a five-day week are 24.
+        var monday = DateOnly.Parse(fridays[6]).AddDays(-4);
+        Assert.Equal(HttpStatusCode.OK, (await g.PostAsJsonAsync("/api/absences", new
+        {
+            employeeId = id, type = "Urlaub", from = monday.ToString("yyyy-MM-dd"), to = monday.AddDays(4).ToString("yyyy-MM-dd"),
+        })).StatusCode);
+        Assert.Equal(0, Account(await Plan(g)));
+        var me = await LoginAsync("viertage", "viertage-pw-1");
+        var vacation = await me.GetFromJsonAsync<JsonElement>($"/api/me/vacation?year={year}");
+        Assert.Equal(24, vacation.GetProperty("entitlement").GetInt32());
+        var halves = Wego.Api.Endpoints.MyEndpoints.HalfVacationDays(year).Count(d => d.DayOfWeek != DayOfWeek.Friday) * 0.5m;
+        Assert.Equal(4m + halves, vacation.GetProperty("used").GetDecimal());
+        Assert.Equal(0, vacation.GetProperty("dayAccount").GetInt32());
+
+        // No blocked weekday any more: the days ahead are free again.
+        input["blockedWeekday"] = 0;
+        Assert.Equal(HttpStatusCode.OK, (await g.PutAsJsonAsync($"/api/employees/{id}", input)).StatusCode);
+        Assert.Empty(Blocked(await Plan(g)));
+        _ = a;
+    }
+
     private async Task<HttpClient> LoginAsync(string userName, string password)
     {
         var client = factory.CreateClient();

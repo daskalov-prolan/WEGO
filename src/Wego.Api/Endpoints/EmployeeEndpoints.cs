@@ -18,7 +18,7 @@ public static class EmployeeEndpoints
     public record EmployeeDto(int Id, string Name, int SortOrder, bool IsActive, bool ShowInPlan,
         int VacationDaysPerYear, string? UserName, string Role, bool HasPassword, string? MainActivity,
         IReadOnlyList<string> AdditionalActivities, decimal? HourlyRate, string? Phone, bool IsDeleted, DateOnly? BirthDate,
-        string? Region = null);
+        string? Region = null, int? BlockedWeekday = null);
 
     /// <summary>Password is only changed when it is not empty.</summary>
     /// <summary>The initial password is returned once and stored only as a hash.</summary>
@@ -27,7 +27,7 @@ public static class EmployeeEndpoints
     public record EmployeeInput(string Name, int SortOrder, bool IsActive, bool ShowInPlan, int VacationDaysPerYear,
         string? UserName, string Role, string? Password, string? MainActivity = null,
         string[]? AdditionalActivities = null, decimal? HourlyRate = null, string? Phone = null, DateOnly? BirthDate = null,
-        string? Region = null);
+        string? Region = null, int? BlockedWeekday = null);
 
     /// <summary>The birthday without the year: "MM-dd".</summary>
     public static string? Birthday(DateOnly? birthDate) => birthDate?.ToString("MM-dd");
@@ -216,6 +216,7 @@ public static class EmployeeEndpoints
             return "Unbekannte Tätigkeit.";
         var region = string.IsNullOrWhiteSpace(input.Region) ? null : input.Region.Trim();
         if (region is not null && !VisitEndpoints.Regions.Contains(region)) return "Unbekannte Region.";
+        if (input.BlockedWeekday is < 0 or > 5) return "Der geblockte Tag muss ein Werktag sein (Mo bis Fr).";
 
         var userName = AuthEndpoints.NormalizeUserName(input.UserName);
         if (userName?.Length > 100) return "Der Benutzername darf höchstens 100 Zeichen lang sein.";
@@ -241,6 +242,13 @@ public static class EmployeeEndpoints
         employee.IsActive = input.IsActive;
         employee.ShowInPlan = input.ShowInPlan;
         employee.VacationDaysPerYear = input.VacationDaysPerYear;
+        // A four-day week (1 Monday … 5 Friday, 0 none, left out: as it is): the blocked days from today on follow it.
+        if (input.BlockedWeekday is { } weekday)
+        {
+            var blockedBefore = employee.BlockedWeekday;
+            employee.BlockedWeekday = weekday == 0 ? null : (DayOfWeek)weekday;
+            await BlockedDays.ChangedAsync(db, employee, blockedBefore);
+        }
         employee.Phone = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim();
         employee.BirthDate = input.BirthDate;
         employee.HourlyRate = input.HourlyRate is { } rate ? Math.Round(rate, 2) : null;
@@ -256,5 +264,5 @@ public static class EmployeeEndpoints
 
     private static EmployeeDto ToDto(Employee e) => new(e.Id, e.Name, e.SortOrder, e.IsActive, e.ShowInPlan,
         e.VacationDaysPerYear, e.UserName, e.Role, e.PasswordHash is not null, e.MainActivity, e.AdditionalActivities,
-        e.HourlyRate, e.Phone, e.DeletedAt is not null, e.BirthDate, e.Region);
+        e.HourlyRate, e.Phone, e.DeletedAt is not null, e.BirthDate, e.Region, (int?)e.BlockedWeekday);
 }

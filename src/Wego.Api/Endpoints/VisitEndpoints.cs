@@ -227,7 +227,7 @@ public static class VisitEndpoints
         foreach (var other in entries.Where(e => !(e.Activity == Activity && e.SiteId is not null)))
         {
             if (OfferEndpoints.IsFree(other)) db.PlanEntries.Remove(other);
-            else if (other.Type != EntryType.Baustelle) return $"{date:dd.MM.yyyy}: an dem Tag ist {other.Type}.";
+            else if (other.Type != EntryType.Baustelle) return $"{date:dd.MM.yyyy}: an dem Tag ist {BlockedDays.Name(other.Type)}.";
             else return $"{date:dd.MM.yyyy}: an dem Tag ist schon {other.Site?.Name ?? "ein Eintrag"} eingeplant.";
         }
         db.PlanEntries.Add(new PlanEntry
@@ -287,7 +287,7 @@ public static class VisitEndpoints
             .Where(e => !OfferEndpoints.IsFree(e) && !(e.Activity == Activity && e.SiteId is null))
             .Select(e => new BusyDto(e.Date,
                 e.Site is { } site ? (e.Activity == Activity ? $"Besichtigung {Customer(site)}" : site.Name)
-                    : e.Type != EntryType.Baustelle ? e.Type.ToString()
+                    : e.Type != EntryType.Baustelle ? BlockedDays.Name(e.Type)
                     : e.Activity is { } a && labels.TryGetValue(a, out var label) ? label : "Eintrag",
                 e.StartTime, e.EndTime))
             .ToList();

@@ -434,10 +434,27 @@ function EmployeesSection({ openId = null }: { openId?: number | null }) {
                 />
                 <NumberInput
                   label="Urlaubstage pro Jahr"
+                  description={editing.input.blockedWeekday ? `bei 5 Tagen/Woche; gerechnet mit 4/5 = ${Math.round((editing.input.vacationDaysPerYear * 4) / 5)}` : undefined}
                   min={0}
                   max={366}
                   value={editing.input.vacationDaysPerYear}
                   onChange={(value) => change({ vacationDaysPerYear: Number(value) || 0 })}
+                />
+                {/* A four-day week: this weekday is blocked in the plan every week (the planner may move it). */}
+                <Select
+                  label="4-Tage-Woche: geblockter Tag"
+                  description="Im Plan „Mitarbeiter geblockt“, für ihn „Objektbetreuung“"
+                  data={[
+                    { value: '0', label: 'keiner (5-Tage-Woche)' },
+                    { value: '1', label: 'Montag' },
+                    { value: '2', label: 'Dienstag' },
+                    { value: '3', label: 'Mittwoch' },
+                    { value: '4', label: 'Donnerstag' },
+                    { value: '5', label: 'Freitag' },
+                  ]}
+                  allowDeselect={false}
+                  value={String(editing.input.blockedWeekday ?? 0)}
+                  onChange={(value) => change({ blockedWeekday: Number(value) || 0 })}
                 />
                 <NumberInput
                   label="Stundensatz"
