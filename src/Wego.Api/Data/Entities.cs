@@ -273,14 +273,18 @@ public class Site
     public List<SiteStatusChange> StatusChanges { get; set; } = [];
     public List<SiteTask> Tasks { get; set; } = [];
 
-    /// <summary>Adds the activities of the current status that the site does not have yet.</summary>
+    /// <summary>Adds the activities of the current status that the site does not have yet. A Baubesprechung is no
+    /// step of the work on the site and no task (it is planned on days, often without a site).</summary>
     public void GenerateTasks(IEnumerable<ActivityType> activities)
     {
-        foreach (var activity in activities.Where(a => a.Phase == Status).OrderBy(a => a.SortOrder))
+        foreach (var activity in activities.Where(a => a.Phase == Status && !IsMeeting(a)).OrderBy(a => a.SortOrder))
         {
             if (Tasks.All(t => t.Activity != activity.Key)) Tasks.Add(new SiteTask { Activity = activity.Key });
         }
     }
+
+    private static bool IsMeeting(ActivityType activity) =>
+        activity.Key == "Baubesprechung" || activity.Label.Equals("Baubesprechung", StringComparison.OrdinalIgnoreCase);
 
     public DateOnly? PlannedStart { get; set; }
     public DateOnly? PlannedEnd { get; set; }
