@@ -167,8 +167,15 @@ export const activityInfo = (activity: Activity): ActivityInfo | undefined => BY
  * Work without a site that is no visit of the offer phase (e.g. the second half of a split day not given to a
  * site yet): the employee is free then.
  */
+/**
+ * A meeting (Baubesprechung): it may have no site (e.g. with a site manager, for no site in particular) and is
+ * work all the same, never time kept free.
+ */
+export const isMeeting = (activity: Activity | null | undefined) =>
+  !!activity && (activity === 'Baubesprechung' || activityLabel(activity)?.toLowerCase() === 'baubesprechung')
+
 export function isFree(entry: Pick<Entry, 'type' | 'activity' | 'siteName'>): boolean {
-  if (entry.type !== 'Baustelle' || entry.siteName) return false
+  if (entry.type !== 'Baustelle' || entry.siteName || isMeeting(entry.activity)) return false
   return !entry.activity || BY_VALUE.get(entry.activity)?.phase !== 'Angebot'
 }
 
