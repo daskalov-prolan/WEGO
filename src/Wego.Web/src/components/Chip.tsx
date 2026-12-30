@@ -7,6 +7,8 @@ import { serviceDescription } from '../lib/siteInfo'
 import { dragSource } from '../lib/dragPlan'
 import { formatTimeRange, WHOLE_DAY } from '../lib/dates'
 
+export type ChipProps = Props
+
 interface Props {
   entry: Entry
   dimmed?: boolean
@@ -127,19 +129,7 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
         {entry.note && <NoteMark important={entry.noteImportant} />}
       </span>
       {withActivity && entry.activity && !isFree(entry) && <span className="activity">{activityLabel(entry.activity)}</span>}
-      {stretch?.left && (
-        <span className="stretch-handle left" title="Ziehen: früher beginnen oder später" onPointerDown={(event) => stretch.onStart('left', event)} />
-      )}
-      {stretch?.down && (
-        <span
-          className="stretch-handle down"
-          title="Nach unten ziehen: für die Mitarbeiter darunter übernehmen"
-          onPointerDown={(event) => stretch.onStart('down', event)}
-        />
-      )}
-      {stretch?.right && (
-        <span className="stretch-handle right" title="Ziehen: länger oder kürzer" onPointerDown={(event) => stretch.onStart('right', event)} />
-      )}
+      <StretchHandles stretch={stretch} />
       {entry.note && (
         <span className={entry.noteImportant ? 'note important' : 'note'}>
           {entry.noteImportant && <strong className="important-mark">! </strong>}
@@ -147,5 +137,27 @@ export function Chip({ entry, dimmed = false, withActivity = false, onSiteClick,
         </span>
       )}
     </span>
+  )
+}
+
+/** The handles at the ends of the marked stretch: dragged, it starts earlier or later, or goes to the employees below. */
+export function StretchHandles({ stretch }: { stretch: Props['stretch'] }) {
+  if (!stretch) return null
+  return (
+    <>
+      {stretch.left && (
+        <span className="stretch-handle left" title="Ziehen: früher beginnen oder später" onPointerDown={(event) => stretch.onStart('left', event)} />
+      )}
+      {stretch.down && (
+        <span
+          className="stretch-handle down"
+          title="Nach unten ziehen: für die Mitarbeiter darunter übernehmen"
+          onPointerDown={(event) => stretch.onStart('down', event)}
+        />
+      )}
+      {stretch.right && (
+        <span className="stretch-handle right" title="Ziehen: länger oder kürzer" onPointerDown={(event) => stretch.onStart('right', event)} />
+      )}
+    </>
   )
 }

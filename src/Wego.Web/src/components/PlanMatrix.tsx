@@ -11,7 +11,7 @@ import { activityLabel, serviceName, entryName, entryStyle, entryTitle, freeGaps
 import { ActivityIcon } from './ActivityIcon'
 import { cellKey } from '../lib/ui'
 import { dragSource } from '../lib/dragPlan'
-import { Chip, NoteMark } from './Chip'
+import { Chip, NoteMark, StretchHandles, type ChipProps } from './Chip'
 import { VisitChip } from './VisitChip'
 import { customers, isVisit, visitGroup, visitsAsOne } from '../lib/visitGroup'
 
@@ -450,6 +450,9 @@ function Compact({
   draggable = false,
   reserved = false,
   drop,
+  marked = false,
+  found = false,
+  stretch,
 }: {
   entries: Entry[]
   text: string
@@ -461,12 +464,18 @@ function Compact({
   reserved?: boolean
   /** Handlers to take something dropped on this entry (e.g. an activity from above the plan). */
   drop?: DropHandlers
+  /** Its first entry marked by a click (with the handles at the ends of the marked stretch), or searched for. */
+  marked?: boolean
+  found?: boolean
+  stretch?: ChipProps['stretch']
 }) {
   const first = entries[0]
   return (
     <span
-      className={['cell-compact', `compact-${first.type.toLowerCase()}`, dimmed ? 'dimmed' : '', draggable ? 'drag-source' : '', reserved ? 'reserved' : ''].join(' ')}
+      className={['cell-compact', `compact-${first.type.toLowerCase()}`, dimmed ? 'dimmed' : '', draggable ? 'drag-source' : '', reserved ? 'reserved' : '', marked ? 'marked' : '', found ? 'found' : ''].join(' ')}
       style={entryStyle(first)}
+      // A click marks its first entry, as on the whole card of the week.
+      data-entry-id={first.id}
       {...dragSource({ kind: 'entry', entry: first }, draggable && first.type === 'Baustelle')}
       {...drop}
     >
@@ -480,6 +489,7 @@ function Compact({
       </span>
       {entries.length > 1 && <span className="compact-more">+{entries.length - 1}</span>}
       {entries.some((entry) => entry.note) && <NoteMark important={entries.some((entry) => entry.noteImportant)} />}
+      <StretchHandles stretch={stretch} />
     </span>
   )
 }
@@ -704,6 +714,18 @@ const EmployeeCell = memo(function EmployeeCell(cell: EmployeeCellProps) {
             onTextClick={cell.marks ? undefined : (event) => first.siteId !== null && openSite(first.siteId, event)}
             draggable={cell.draggable}
             drop={cell.draggable ? lateDrop(() => props().dropOnEntry?.(first)) : undefined}
+            marked={marked?.ids.has(first.id)}
+            found={cell.found?.has(first.id)}
+            stretch={
+              cell.stretches && marked && (marked.first === first.id || marked.last === first.id)
+                ? {
+                    left: marked.first === first.id,
+                    right: marked.last === first.id,
+                    down: marked.last === first.id,
+                    onStart: (side, event) => props().onStretchStart?.(first, side, event),
+                  }
+                : undefined
+            }
           />
         )}
         {/* The month: the meetings and busy times as signs below the short form of the day. */}
@@ -961,6 +983,17 @@ const SiteCell = memo(function SiteCell(cell: SiteCellProps) {
             draggable={cell.draggable}
             reserved={cell.reserved[0] === '1'}
             drop={cell.draggable ? lateDrop(() => props().dropOnEntry?.(entries[0])) : undefined}
+            marked={marked?.ids.has(entries[0].id)}
+            found={cell.found?.has(entries[0].id)}
+            stretch={
+              cell.stretches && marked && (marked.first === entries[0].id || marked.last === entries[0].id)
+                ? {
+                    left: marked.first === entries[0].id,
+                    right: marked.last === entries[0].id,
+                    onStart: (side, event) => props().onStretchStart?.(entries[0], side, event),
+                  }
+                : undefined
+            }
           />
         )}
       </button>

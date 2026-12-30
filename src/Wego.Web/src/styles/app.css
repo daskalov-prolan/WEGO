@@ -1946,11 +1946,13 @@ a:hover {
   opacity: 0.5;
 }
 
-/* An entry marked by a click, and the handles at the ends of its stretch. */
-.chip {
+/* An entry marked by a click, and the handles at the ends of its stretch (the short form of the month as well). */
+.chip,
+.cell-compact {
   position: relative;
 }
 
+.cell-compact.marked,
 .chip.marked {
   outline: 2px solid var(--wego-teal-dark);
   outline-offset: 1px;
@@ -1958,6 +1960,7 @@ a:hover {
 }
 
 /* The entries of the site searched for in the plan. */
+.cell-compact.found,
 .chip.found {
   outline: 3px solid var(--wego-red);
   outline-offset: 1px;
