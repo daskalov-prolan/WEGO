@@ -15,7 +15,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { messageOf } from '../api/client'
 import type { Activity, DayEntryInput, Entry, EntryType, MeetingWeek, PlanEmployee, Site, SiteInput } from '../api/types'
-import { activityLabel, allowedActivities, defaultActivity, entryStyle, isAbsence, isFree, isOpen, onlyHalfDay, typeName } from '../lib/activities'
+import { ACTIVITIES, activityLabel, allowedActivities, defaultActivity, entryStyle, isAbsence, isFree, isMeeting, isOpen, onlyHalfDay, typeName } from '../lib/activities'
 import { formatDateLong, formatTimeRange, HALF_DAYS, WHOLE_DAY } from '../lib/dates'
 import { emptySite } from '../lib/sites'
 import { Sheet } from './Sheet'
@@ -102,7 +102,7 @@ function toInputs(rows: Row[]): DayEntryInput[] {
  */
 export function otherHalfFree(rows: Pick<Row, 'type' | 'siteId' | 'activity' | 'free' | 'start' | 'end'>[]) {
   if (rows.some((row) => row.type !== 'Baustelle' || row.free)) return null
-  const work = rows.filter((row) => row.siteId !== null)
+  const work = rows.filter((row) => row.siteId !== null || isMeeting(row.activity))
   // Each with its time window and together no more than half a day (the site name only marks it as no free row).
   const half = onlyHalfDay(
     work.map((row) => ({ type: row.type, activity: row.activity, siteName: 'Baustelle', startTime: row.start || null, endTime: row.end || null })),
@@ -113,7 +113,11 @@ export function otherHalfFree(rows: Pick<Row, 'type' | 'siteId' | 'activity' | '
   return null
 }
 
-const isWork = (row: Row) => row.type === 'Baustelle' && row.siteId !== null && !row.free
+// A Baubesprechung counts as work even without a site (meetings with site managers of no particular site).
+const isWork = (row: Row) => row.type === 'Baustelle' && !row.free && (row.siteId !== null || isMeeting(row.activity))
+/** A site row not filled in yet: no site, not free, no note and no meeting. */
+const untouched = (row: Row) =>
+  row.type === 'Baustelle' && row.siteId === null && !row.free && !row.note.trim() && !isMeeting(row.activity)
 const wholeDay = (row: Row) => !row.start || !row.end || (row.start <= HALF_DAYS[0].start && row.end >= HALF_DAYS[1].end)
 const overlaps = (a: { start: string; end: string }, b: { start: string; end: string }) => a.start < b.end && b.start < a.end
 
@@ -179,7 +183,7 @@ export function DayEditor(props: Props) {
   const rowTitle = (row: Row) =>
     row.free
       ? 'verfügbar'
-      : [activityLabel(row.activity), siteName(row.siteId) ?? (row.siteId === null ? 'Baustelle wählen oder neu anlegen' : null)]
+      : [activityLabel(row.activity), siteName(row.siteId) ?? (row.siteId === null ? (isMeeting(row.activity) ? 'ohne Baustelle möglich' : 'Baustelle wählen oder neu anlegen') : null)]
       .filter(Boolean)
       .join(' · ')
   const [rows, setRows] = useState<Row[]>(() => {
@@ -222,7 +226,7 @@ export function DayEditor(props: Props) {
     const site = await createSite(input)
     setRows((current) =>
       withSecond(
-        current.filter((row) => !(row.type === 'Baustelle' && row.siteId === null && !row.free)),
+        current.filter((row) => !(row.type === 'Baustelle' && row.siteId === null && !row.free && !isMeeting(row.activity))),
         { ...emptyRow('Baustelle', site.id, input.isTentative ? null : (activity ?? defaultActivity(employee, 'Bauphase'))), ...times },
       ),
     )
@@ -276,7 +280,7 @@ export function DayEditor(props: Props) {
     }
     // The other half of the day becomes a row kept free, in place of rows still without a site.
     const saved = other
-      ? [...rows.filter((row) => row.siteId !== null), { ...emptyRow('Baustelle'), free: true, ...other }].sort((a, b) =>
+      ? [...rows.filter((row) => row.siteId !== null || isWork(row)), { ...emptyRow('Baustelle'), free: true, ...other }].sort((a, b) =>
           a.start.localeCompare(b.start),
         )
       : // Nothing left but time kept free (the work deleted): the day is saved empty, white again.
@@ -300,6 +304,9 @@ export function DayEditor(props: Props) {
     createdSite.current = null
     void save()
   })
+
+  // The activity of meetings (Baubesprechung), if it is kept under Verwaltung.
+  const meeting = ACTIVITIES.find((activity) => activity.phase === 'Bauphase' && isMeeting(activity.value))
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -328,6 +335,12 @@ export function DayEditor(props: Props) {
               <Button size="sm" onClick={() => setRows((current) => withSecond(current, emptyRow('Baustelle', null, main)))}>
                 + Baustelle
               </Button>
+              {/* A meeting, e.g. with a site manager: with or without a site (tapped, also on the smart board). */}
+              {props.phase !== 'Angebot' && meeting && (
+                <Button size="sm" variant="light" onClick={() => setRows((current) => withSecond(current.filter((row) => !untouched(row)), { ...emptyRow('Baustelle', null, meeting.value), ...HALF_DAYS[0] }))}>
+                  + Baubesprechung
+                </Button>
+              )}
               {/* An enquiry always becomes a site: the offer phase has neither service calls nor reservations. */}
               {props.phase !== 'Angebot' && (
                 <>
@@ -444,7 +457,7 @@ export function DayEditor(props: Props) {
                   </Text>
                 )}
                 {/* A row without a site yet can stay free, e.g. the other half of the day. */}
-                {row.type === 'Baustelle' && (row.free || row.siteId === null) && (
+                {row.type === 'Baustelle' && (row.free || row.siteId === null) && !isMeeting(row.activity) && (
                   <Checkbox
                     label="Bleibt verfügbar (keine Baustelle)"
                     checked={row.free}
@@ -531,7 +544,7 @@ export function DayEditor(props: Props) {
                         setRows((current) =>
                           current
                             .filter((other, i) => i === index || !(other.free || (other.type === 'Baustelle' && other.siteId === null
-                              && (other.wasFree || !other.note.trim()))))
+                              && !isMeeting(other.activity) && (other.wasFree || !other.note.trim()))))
                             .map((other) => (other === row ? { ...other, ...WHOLE_DAY } : other)),
                         )
                       }
